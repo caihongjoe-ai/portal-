@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Preview</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: Arial, sans-serif; background: #0b1220; }
+    .bar { display: flex; gap: 8px; padding: 10px; background: #111827; position: sticky; top: 0; z-index: 5; }
+    .bar button { flex: 1; padding: 12px; border: none; border-radius: 8px; background: #334155; color: #fff; font-weight: bold; font-size: 15px; }
+    .bar button.on { background: #2563eb; }
+    .note { color: #94a3b8; font-size: 12px; padding: 6px 10px; }
+    iframe { width: 100%; height: calc(100% - 112px); border: 0; display: block; background: #fff; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <button id="bLogin" class="on" onclick="show('login')">Login screen</button>
+    <button id="bDash" onclick="show('dashboard')">Dashboard</button>
+  </div>
+  <div class="note">Design preview only. Data and login need Firebase setup.</div>
+  <iframe id="frame" src="login.html"></iframe>
+  <script>
+    function show(name) {
+      document.getElementById('frame').src = name === 'login' ? 'login.html' : 'dashboard.html';
+      document.getElementById('bLogin').classList.toggle('on', name === 'login');
+      document.getElementById('bDash').classList.toggle('on', name === 'dashboard');
+    }
+  </script>
+</body>
+</html>

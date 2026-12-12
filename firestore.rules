@@ -1,0 +1,113 @@
+rules_version = '2';
+
+// Roles live in users/{uid} -> { role, name, email, loginId }
+// Roles: ceo | co_founder | management | admin | employee | pending | disabled
+// New sign-ups are created as "pending" and cannot read or write business data until the CEO sets a role.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function myRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function roleIs(list) {
+      return signedIn() && myRole() in list;
+    }
+
+    function isCEO() {
+      return roleIs(['ceo']);
+    }
+
+    // CEO and co-founder: full finance control, approvals, salaries
+    function isExec() {
+      return roleIs(['ceo', 'co_founder']);
+    }
+
+    // Can change inventory and create tasks
+    function isStock() {
+      return roleIs(['ceo', 'co_founder', 'admin']);
+    }
+
+    // Can view partner, investment and income data
+    function isFinanceView() {
+      return roleIs(['ceo', 'co_founder', 'management']);
+    }
+
+    // Any approved team member
+    function isStaff() {
+      return roleIs(['ceo', 'co_founder', 'management', 'admin', 'employee']);
+    }
+
+    // Users: sign-up creates only a "pending" profile for yourself; only the CEO assigns roles
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isCEO());
+      allow create: if (request.auth.uid == uid && request.resource.data.role == 'pending') || isCEO();
+      allow update, delete: if isCEO();
+    }
+
+    match /employees/{id} {
+      allow read: if isExec() || roleIs(['management']);
+      allow write: if isExec();
+    }
+
+    match /salaries/{id} {
+      allow read, write: if isExec();
+    }
+
+    match /members/{id} {
+      allow read: if isFinanceView();
+      allow write: if isExec();
+    }
+
+    match /investments/{id} {
+      allow read: if isFinanceView();
+      allow write: if isExec();
+    }
+
+    match /incomes/{id} {
+      allow read: if isFinanceView();
+      allow write: if isExec();
+    }
+
+    // Any staff can submit an expense as pending; only exec can approve, reject or delete
+    match /expenses/{id} {
+      allow read: if isStaff();
+      allow create: if isExec() || (
+        isStaff()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.submittedBy == request.auth.uid
+      );
+      allow update, delete: if isExec();
+    }
+
+    match /tasks/{id} {
+      allow read: if isStaff();
+      allow create, delete: if isStock();
+      // Everyone on staff can move a task's status; everything else needs stock rights
+      allow update: if isStock() || (
+        isStaff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'updatedBy'])
+      );
+    }
+
+    match /inventory/{id} {
+      allow read: if isStaff();
+      allow write: if isStock();
+    }
+
+    // Audit log: CEO reads; staff can add entries about themselves; nobody can edit or delete
+    match /auditLogs/{id} {
+      allow read: if isCEO();
+      allow create: if isStaff() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Everything else is blocked
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
