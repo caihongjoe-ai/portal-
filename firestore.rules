@@ -105,6 +105,60 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ---------- Attendance ----------
+    function isViewer() {
+      return roleIs(['ceo', 'co_founder', 'management', 'admin']);
+    }
+
+    // Day number (YYYYMMDD) for a timestamp; check-ins use Dhaka time (UTC+6)
+    function dayKeyOf(ts) {
+      return ts.year() * 10000 + ts.month() * 100 + ts.day();
+    }
+
+    // Each record is one person on one day: doc id = "<uid>_<YYYYMMDD>"
+    // Staff check in for TODAY only, and cannot change a record that a manager set
+    // Viewers (CEO, co-founder, management, admin) read everything; employees read their own
+    match /attendance/{id} {
+      allow read: if isViewer() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create, update: if (
+          signedIn()
+          && request.resource.data.uid == request.auth.uid
+          && id.split('_')[0] == request.auth.uid
+          && request.resource.data.status == 'present'
+          && request.resource.data.dayKey == dayKeyOf(request.time + duration.value(6, 'h'))
+          && request.resource.data.markedAt == request.time
+          && (resource == null || !('markedBy' in resource.data))
+        ) || roleIs(['ceo', 'co_founder', 'admin']);
+      allow delete: if roleIs(['ceo', 'co_founder', 'admin']);
+    }
+
+    // ---------- Daily work log ----------
+    // Staff add their own entries (last 7 days only); viewers read all; owners delete their own.
+    // Managers approve entries (only the approval fields may change).
+    function ymd(t) {
+      return string(t.year()) + '-' + (t.month() < 10 ? '0' : '') + string(t.month())
+        + '-' + (t.day() < 10 ? '0' : '') + string(t.day());
+    }
+    match /workLogs/{id} {
+      allow read: if isViewer() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isStaff()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && !('approvedBy' in request.resource.data)
+        && request.resource.data.task is string
+        && request.resource.data.task.size() > 0 && request.resource.data.task.size() <= 200
+        && request.resource.data.hours is number
+        && request.resource.data.hours > 0 && request.resource.data.hours <= 24
+        && request.resource.data.date is string
+        && request.resource.data.month is string
+        && request.resource.data.date <= ymd(request.time + duration.value(6, 'h'))
+        && request.resource.data.date >= ymd(request.time + duration.value(6, 'h') - duration.value(7, 'd'));
+      allow update: if roleIs(['ceo', 'co_founder', 'admin'])
+        && request.resource.data.approvedBy == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvedBy', 'approvedAt']);
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
     // Everything else is blocked
     match /{document=**} {
       allow read, write: if false;
