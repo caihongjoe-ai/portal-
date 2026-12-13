@@ -267,6 +267,7 @@ form{ width: 100%; }
 .form-box.register .input-box{ margin: 12px 0; }
 .form-box.register .input-box input{ padding: 11px 44px 11px 16px; font-size: 14.5px; }
 .form-box.register .input-box i{ right: 16px; font-size: 18px; }
+.form-box.register .input-box select{ width: 100%; padding: 11px 16px; background: #eee; border-radius: 8px; border: none; outline: none; font-size: 14.5px; color: #333; }
 .form-box.register .btn{ height: 44px; }
     </style>
 </head>
@@ -275,6 +276,7 @@ form{ width: 100%; }
         <div class="form-box login">
             <form id="loginForm" novalidate onsubmit="return false;">
                 <h1>Login</h1>
+                <p id="companyLine" style="display:none"></p>
                 <div class="input-box">
                     <input type="email" id="loginEmail" placeholder="Email or Login ID" autocomplete="username" required>
                     <i class='bx bxs-user'></i>
@@ -288,14 +290,56 @@ form{ width: 100%; }
                 </div>
                 <div class="msg" id="loginMsg"></div>
                 <button type="submit" class="btn" id="loginBtn">Login</button>
-                <p>For owner and partners</p>
+                <p>Build today. Grow tomorrow.</p>
+            </form>
+        </div>
+
+        <div class="form-box register">
+            <form id="regForm" novalidate onsubmit="return false;">
+                <h1>Create Account</h1>
+                <div class="input-box">
+                    <input type="text" id="regName" placeholder="Full Name" autocomplete="name" required>
+                    <i class='bx bxs-user'></i>
+                </div>
+                <div class="input-box">
+                    <input type="email" id="regEmail" placeholder="Email" autocomplete="email" required>
+                    <i class='bx bxs-envelope'></i>
+                </div>
+                <div class="input-box">
+                    <input type="password" id="regPass" placeholder="Password (min 6 characters)" autocomplete="new-password" required>
+                    <i class='bx bxs-lock-alt'></i>
+                </div>
+                <div class="input-box">
+                    <input type="password" id="regPass2" placeholder="Confirm Password" autocomplete="new-password" required>
+                    <i class='bx bxs-lock-alt'></i>
+                </div>
+                <div class="input-box">
+                    <select id="regRole" required>
+                        <option value="" disabled selected>Select role</option>
+                        <option value="management">Management</option>
+                        <option value="admin">Admin</option>
+                        <option value="hr">HR</option>
+                        <option value="accountant">Accountant / Finance</option>
+                        <option value="engineer">Engineer</option>
+                        <option value="tech_lead">Technical Lead</option>
+                        <option value="technician">Technician</option>
+                        <option value="qa">QA / Tester</option>
+                        <option value="sales">Sales / Marketing</option>
+                        <option value="intern">Intern</option>
+                        <option value="employee">Employee</option>
+                    </select>
+                </div>
+                <div class="msg" id="regMsg"></div>
+                <button type="submit" class="btn" id="regBtn">Create Account</button>
             </form>
         </div>
 
         <div class="toggle-box">
             <div class="toggle-panel toggle-left">
-                <h1>Hello, Welcome!</h1>
-                <p>Accounts are created by the CEO only.</p>
+                <h1>Welcome!</h1>
+                <p>Every great journey begins with a single step.</p>
+                <p>Don't have an account?</p>
+                <button class="btn register-btn" type="button">Register</button>
             </div>
 
             <div class="toggle-panel toggle-right">
@@ -306,10 +350,26 @@ form{ width: 100%; }
         </div>
     </div>
 
+    <!-- Company name: set COMPANY_NAME below once the name is known. Empty = line stays hidden. -->
+    <script>
+    (function () {
+        var COMPANY_NAME = "";
+        try {
+            var el = document.getElementById("companyLine");
+            if (el && COMPANY_NAME) { el.textContent = COMPANY_NAME; el.style.display = ""; }
+        } catch (e) { /* page still works without this line */ }
+    })();
+    </script>
+
     <!-- Animation script: plain script, so the slide works even if Firebase fails to load -->
     <script>
 const container = document.querySelector('.container');
+const registerBtn = document.querySelector('.register-btn');
 const loginBtn = document.querySelector('.login-btn');
+
+registerBtn.addEventListener('click', () => {
+    container.classList.add('active');
+})
 
 loginBtn.addEventListener('click', () => {
     container.classList.remove('active');
@@ -317,8 +377,8 @@ loginBtn.addEventListener('click', () => {
     </script>
 
     <script type="module">import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, onAuthStateChanged, signOut, deleteUser } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 // Firebase Console -> Project settings -> Your apps -> Web app -> Config.
 // Paste the real values here. These are not secret; real protection comes from firestore.rules.
@@ -332,11 +392,12 @@ const firebaseConfig = {
   measurementId: "G-HF5EVZTN3N"
 };
 
-// Shared access settings used by login.html and dashboard.js.
-// There is no public sign-up. Only the CEO creates accounts (from the dashboard, after login). See firestore.rules.
+// Roles allowed into the dashboard. Keep this list the same as APP_ROLES in dashboard.html.
+// Anything in browser JavaScript can be read by anyone; the real protection is in firestore.rules.
+
 
 // Roles that may enter the dashboard. "pending" and "disabled" are blocked.
-const APP_ROLES = ["ceo", "co_founder", "management", "admin", "hr", "employee"];
+const APP_ROLES = ["ceo", "co_founder", "management", "admin", "hr", "accountant", "engineer", "tech_lead", "technician", "qa", "sales", "intern", "employee"];
 
 // Team members log in with a plain ID; Firebase Auth still needs an email, so the ID is mapped to this domain.
 const LOGIN_DOMAIN = "portal.local";
@@ -403,6 +464,16 @@ if (auth) {
         try {
             const cred = await signInWithEmailAndPassword(auth, toLoginEmail($("loginEmail").value), $("loginPassword").value);
             const role = await roleOf(cred.user.uid);
+            if (role === "pending") {
+                if (!cred.user.emailVerified) {
+                    // Email not verified yet: send the link again and ask the person to verify first
+                    await sendEmailVerification(cred.user).catch(() => {});
+                    await signOut(auth);
+                    throw new Error("Please verify your email first. We sent a link to your inbox (check Spam too). Verify, then log in again.");
+                }
+                // Email verified: tell the CEO/co-founder so they can approve
+                await updateDoc(doc(db, "users", cred.user.uid), { emailVerified: true }).catch(() => {});
+            }
             if (!APP_ROLES.includes(role)) {
                 await signOut(auth);
                 throw new Error(denialMessage(role));
@@ -415,7 +486,46 @@ if (auth) {
         }
     });
 
-    // Public sign-up is removed: only the CEO creates accounts (from the dashboard, after login).
+    // Create Account: a request only. The login starts as "pending" and works after the CEO sets its role.
+    $("regForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = $("regBtn");
+        btn.disabled = true;
+        setMsg("regMsg", "");
+        try {
+            const name = $("regName").value.trim();
+            const email = $("regEmail").value.trim();
+            const pass = $("regPass").value;
+            const pass2 = $("regPass2").value;
+            const role = $("regRole").value;
+            if (!name) throw new Error("Please enter your full name.");
+            if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error("Please enter a valid email.");
+            if (pass.length < 6) throw new Error("Password must be at least 6 characters.");
+            if (pass !== pass2) throw new Error("Passwords do not match.");
+            if (!["management", "admin", "hr", "employee"].includes(role)) throw new Error("Please select a role.");
+
+            const cred = await createUserWithEmailAndPassword(auth, email, pass);
+            try {
+                await setDoc(doc(db, "users", cred.user.uid), {
+                    name, email, loginId: email, role: "pending", requestedRole: role, createdAt: serverTimestamp()
+                });
+            } catch (err) {
+                // Profile not saved: remove the new login so the same email can be tried again
+                await deleteUser(cred.user).catch(() => {});
+                throw err;
+            }
+            await sendEmailVerification(cred.user).catch(() => {});
+            await signOut(auth);
+            e.target.reset();
+            setMsg("regMsg", "Request sent. Verify your email from the link we sent, then wait for approval.", true);
+        } catch (err) {
+            if (auth.currentUser) await signOut(auth).catch(() => {});
+            setMsg("regMsg", friendly(err));
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
     $("forgotLink").addEventListener("click", async (e) => {
         e.preventDefault();
         const value = $("loginEmail").value.trim();

@@ -74,6 +74,7 @@
       padding: 22px 16px; display: flex; flex-direction: column; justify-content: space-between;
       background: linear-gradient(170deg, #829fef 0%, var(--blue) 45%, var(--blue-2) 100%);
       color: #fff; box-shadow: 10px 0 30px rgba(91, 125, 226, .18);
+      overflow-y: auto; overscroll-behavior: contain;
       transition: transform .3s ease;
     }
     .brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px 20px; }
@@ -252,6 +253,67 @@
       .stat-label { font-size: 11px; }
       .stat-value { font-size: 22px; }
     }
+
+    /* ---------- Polish: smoother motion, matches the login look ---------- */
+    :root {
+      --ease-out: cubic-bezier(.22, 1, .36, 1);
+      --ease-soft: cubic-bezier(.4, 0, .2, 1);
+    }
+    body {
+      background:
+        radial-gradient(1100px 560px at 100% -10%, #dce6ff 0%, transparent 60%),
+        radial-gradient(900px 500px at -5% 110%, #e4ebff 0%, transparent 60%),
+        var(--bg);
+      background-attachment: fixed;
+    }
+    button { transition: transform .18s var(--ease-soft), box-shadow .25s var(--ease-soft), background .25s var(--ease-soft), color .25s var(--ease-soft); }
+    button:active:not(:disabled) { transform: scale(.97); }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--blue); outline-offset: 2px;
+    }
+    .sidebar { box-shadow: 14px 0 40px rgba(91, 125, 226, .22); }
+    .brand-mark { animation: markFloat 5s ease-in-out infinite; }
+    @keyframes markFloat {
+      0%, 100% { box-shadow: 0 8px 20px rgba(20, 40, 110, .22); }
+      50% { box-shadow: 0 8px 26px rgba(255, 255, 255, .35); }
+    }
+    .nav-btn { transition: background .3s var(--ease-soft), color .3s var(--ease-soft), transform .35s var(--ease-out); }
+    .nav-btn:hover { transform: translateX(4px); }
+    .nav-btn.active { box-shadow: 0 10px 24px rgba(20, 40, 110, .18); }
+    .topbar {
+      background: rgba(255, 255, 255, .86);
+      -webkit-backdrop-filter: saturate(160%) blur(10px);
+      backdrop-filter: saturate(160%) blur(10px);
+      border-radius: 20px;
+    }
+    .stat-card {
+      transition: transform .4s var(--ease-out), box-shadow .4s var(--ease-out), border-color .3s;
+    }
+    .stat-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 18px 40px rgba(92, 116, 196, .18);
+      border-color: #cfd9f5;
+    }
+    .tab-section:not(.hidden) { animation: pageIn .7s var(--ease-out) both; }
+    @keyframes pageIn {
+      from { opacity: 0; transform: translateY(14px); filter: blur(3px); }
+      to { opacity: 1; transform: none; filter: none; }
+    }
+    .summary-grid .stat-card { animation: rise .6s var(--ease-out) both; }
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(16px) scale(.98); }
+      to { opacity: 1; transform: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+        scroll-behavior: auto !important;
+      }
+      .curtain { display: none !important; }
+      .stat-card:hover { transform: none; }
+    }
   </style>
 </head>
 <body>
@@ -278,6 +340,7 @@
         <button class="nav-btn gate-off" data-gate="exec" data-tab="team">Team &amp; Access</button>
         <button class="nav-btn gate-off" data-gate="people" data-tab="approvals">Approvals</button>
         <button class="nav-btn gate-off" data-gate="exec" data-tab="audit">Audit Log</button>
+        <button class="nav-btn" data-tab="account">My Account</button>
       </nav>
     </div>
     <button class="btn-logout" id="logoutBtn">Logout</button>
@@ -422,6 +485,57 @@
     </section>
 
     <!-- DAILY WORK LOG (everyone) -->
+    <section id="tab-account" class="tab-section hidden">
+      <div class="tab-grid">
+        <div>
+          <div class="box">
+            <h3>My Profile</h3>
+            <form id="profileForm" novalidate>
+              <label for="profName">Full Name *</label>
+              <input type="text" id="profName" maxlength="80" required />
+              <label for="profContact">Contact Email (optional)</label>
+              <input type="email" id="profContact" maxlength="120" />
+              <label for="profLoginId">Login ID</label>
+              <input type="text" id="profLoginId" disabled />
+              <label for="profRole">Role</label>
+              <input type="text" id="profRole" disabled />
+              <label for="profJoined">Joined</label>
+              <input type="text" id="profJoined" disabled />
+              <button type="submit" class="btn-primary">Save Name</button>
+              <div id="profMsg" class="err"></div>
+            </form>
+          </div>
+
+          <div class="box">
+            <h3>Change Password</h3>
+            <form id="passForm" novalidate>
+              <label for="passCurrent">Current Password *</label>
+              <input type="password" id="passCurrent" autocomplete="current-password" required />
+              <label for="passNew">New Password * (min 6 characters)</label>
+              <input type="password" id="passNew" autocomplete="new-password" required />
+              <label for="passNew2">Confirm New Password *</label>
+              <input type="password" id="passNew2" autocomplete="new-password" required />
+              <button type="submit" class="btn-primary">Change Password</button>
+              <div id="passMsg" class="err"></div>
+            </form>
+          </div>
+
+          <div class="box hidden" id="delBox">
+            <h3>Delete My Account</h3>
+            <p class="muted">This permanently removes your login and profile. It cannot be undone. Partner accounts cannot be deleted here.</p>
+            <form id="delForm" novalidate>
+              <label for="delPassword">Current Password *</label>
+              <input type="password" id="delPassword" autocomplete="current-password" required />
+              <label for="delConfirm">Type DELETE to confirm *</label>
+              <input type="text" id="delConfirm" autocomplete="off" required />
+              <button type="submit" class="btn-del">Delete My Account</button>
+              <div id="delMsg" class="err"></div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="tab-worklog" class="tab-section hidden">
       <div class="summary-grid">
         <div class="stat-card info">
@@ -477,9 +591,17 @@
               <input type="email" id="reqLoginId" maxlength="120" placeholder="e.g. rifat@company.com" required />
               <label for="reqRole">Role *</label>
               <select id="reqRole" required>
+                <option value="" disabled selected>Select role</option>
                 <option value="management">Management</option>
                 <option value="admin">Admin</option>
                 <option value="hr">HR</option>
+                <option value="accountant">Accountant / Finance</option>
+                <option value="engineer">Engineer</option>
+                <option value="tech_lead">Technical Lead</option>
+                <option value="technician">Technician</option>
+                <option value="qa">QA / Tester</option>
+                <option value="sales">Sales / Marketing</option>
+                <option value="intern">Intern</option>
                 <option value="employee">Employee</option>
               </select>
               <button type="submit" class="btn-primary">Send to CEO for Approval</button>
@@ -734,6 +856,13 @@
     <section id="tab-team" class="tab-section hidden gate-off" data-gate="exec">
       <div class="tab-grid">
         <div>
+          <div class="box">
+            <h3>Company Owners</h3>
+            <div id="ownersList"></div>
+            <div class="muted" id="ownerChecklist" style="margin-top:10px"></div>
+            <div class="muted" style="margin-top:6px">Login email is changed only in the Firebase Console. Contact email can be edited here.</div>
+          </div>
+
           <div class="box gate-off" data-gate="ceo">
             <h3>Create Team Account</h3>
             <form id="teamForm" novalidate>
@@ -743,9 +872,17 @@
               <input type="email" id="teamLoginId" maxlength="120" placeholder="e.g. rifat@company.com" required />
               <label for="teamRole">Role *</label>
               <select id="teamRole" required>
+                <option value="" disabled selected>Select role</option>
                 <option value="management">Management</option>
                 <option value="admin">Admin</option>
                 <option value="hr">HR</option>
+                <option value="accountant">Accountant / Finance</option>
+                <option value="engineer">Engineer</option>
+                <option value="tech_lead">Technical Lead</option>
+                <option value="technician">Technician</option>
+                <option value="qa">QA / Tester</option>
+                <option value="sales">Sales / Marketing</option>
+                <option value="intern">Intern</option>
                 <option value="employee">Employee</option>
               </select>
               <button type="submit" class="btn-primary">Create Account</button>
@@ -781,7 +918,8 @@
   <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {
-  getAuth, onAuthStateChanged, signOut, createUserWithEmailAndPassword, sendPasswordResetEmail, deleteUser
+  getAuth, onAuthStateChanged, signOut, createUserWithEmailAndPassword, sendPasswordResetEmail, deleteUser,
+  reauthenticateWithCredential, EmailAuthProvider, updatePassword
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, setDoc, collection, addDoc, updateDoc, deleteDoc,
@@ -800,12 +938,12 @@ const firebaseConfig = {
   measurementId: "G-HF5EVZTN3N"
 };
 
-// Shared access settings used by login.html and dashboard.js.
-// There is no public sign-up. Only the CEO creates accounts (from the dashboard, after login). See firestore.rules.
+// Shared access settings used by login.html and dashboard.html.
+// There is no public sign-up. Team accounts come from an approved request made in the dashboard. See firestore.rules.
 
 
 // Roles that may enter the dashboard. "pending" and "disabled" are blocked.
-const APP_ROLES = ["ceo", "co_founder", "management", "admin", "hr", "employee"];
+const APP_ROLES = ["ceo", "co_founder", "management", "admin", "hr", "accountant", "engineer", "tech_lead", "technician", "qa", "sales", "intern", "employee"];
 
 // Team members log in with a plain ID; Firebase Auth still needs an email, so the ID is mapped to this domain.
 const LOGIN_DOMAIN = "portal.local";
@@ -823,8 +961,10 @@ const db = getFirestore(app);
 const adminApp = initializeApp(firebaseConfig, "team-admin");
 const adminAuth = getAuth(adminApp);
 
-const ROLE_OPTIONS = ["ceo", "co_founder", "management", "admin", "hr", "employee", "pending", "disabled"];
-const TEAM_ROLES = ["management", "admin", "hr", "employee"];   // CEO and co-founder are never created here
+const ROLE_OPTIONS = ["ceo", "co_founder", "management", "admin", "hr", "accountant", "engineer", "tech_lead", "technician", "qa", "sales", "intern", "employee", "pending", "disabled"];
+// Choices when a partner decides a sign-up request (disabled = reject)
+const PENDING_CHOICES = ["management", "admin", "hr", "accountant", "engineer", "tech_lead", "technician", "qa", "sales", "intern", "employee", "disabled"];
+const TEAM_ROLES = ["management", "admin", "hr", "accountant", "engineer", "tech_lead", "technician", "qa", "sales", "intern", "employee"];   // CEO and co-founder are never created here
 
 let USER = null;
 let ROLE = null;
@@ -844,7 +984,7 @@ const today = () => dhakaDate();   // Dhaka calendar date (defined in the attend
 const thisMonth = () => today().slice(0, 7);
 const sum = (arr, f) => arr.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 const newest = (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
-const roleLabel = (r) => ({ ceo: "CEO", co_founder: "Co-Founder", management: "Management", admin: "Admin", hr: "HR", employee: "Employee", pending: "Pending", disabled: "Disabled" }[r] || r);
+const roleLabel = (r) => ({ ceo: "CEO", co_founder: "Co-Founder", management: "Management", admin: "Admin", hr: "HR", accountant: "Accountant / Finance", engineer: "Engineer", tech_lead: "Technical Lead", technician: "Technician", qa: "QA / Tester", sales: "Sales / Marketing", intern: "Intern", employee: "Employee", pending: "Pending", disabled: "Disabled" }[r] || r);
 
 function setMsg(id, text, ok = false) {
   const el = $(id);
@@ -858,7 +998,11 @@ function friendlyError(err) {
     "permission-denied": "You do not have permission for this action.",
     "auth/email-already-in-use": "This Login ID already exists.",
     "auth/weak-password": "Password must be at least 6 characters.",
-    "auth/invalid-email": "Login ID contains invalid characters."
+    "auth/invalid-email": "Login ID contains invalid characters.",
+    "auth/wrong-password": "The current password is wrong.",
+    "auth/invalid-credential": "The current password is wrong.",
+    "auth/requires-recent-login": "Please log out and log in again, then retry.",
+    "auth/too-many-requests": "Too many attempts. Please wait a few minutes and try again."
   };
   return map[err.code] || err.message;
 }
@@ -895,9 +1039,9 @@ function computeCan(role) {
   return {
     ceo: role === "ceo",
     exec: ["ceo", "co_founder"].includes(role),
-    stock: ["ceo", "co_founder", "admin"].includes(role),
-    finance: ["ceo", "co_founder", "management"].includes(role),
-    view: ["ceo", "co_founder", "management", "admin"].includes(role),   // team attendance view
+    stock: ["ceo", "co_founder", "admin", "technician", "tech_lead"].includes(role),
+    finance: ["ceo", "co_founder", "management", "accountant"].includes(role),
+    view: ["ceo", "co_founder", "management", "admin", "tech_lead"].includes(role),   // team attendance view
     mark: ["ceo", "co_founder", "admin"].includes(role),                 // can correct attendance
     people: ["ceo", "co_founder", "management", "admin", "hr"].includes(role),  // employee list
     requestAcc: ["co_founder", "management", "admin", "hr"].includes(role)   // may request team accounts (partner approves)
@@ -921,7 +1065,7 @@ onAuthStateChanged(auth, async (user) => {
     location.replace(`login.html?msg=${reason}`);
     return;
   }
-  USER = { uid: user.uid, email: user.email || snap.data().email || "", name: snap.data().name || "", role: snap.data().role, joinDate: dhakaFromTs(snap.data().createdAt) };
+  USER = { uid: user.uid, email: user.email || snap.data().email || "", loginId: snap.data().loginId || "", contactEmail: snap.data().contactEmail || "", name: snap.data().name || "", role: snap.data().role, joinDate: dhakaFromTs(snap.data().createdAt) };
   ROLE = role;
   CAN = computeCan(role);
   document.body.dataset.role = role;
@@ -931,6 +1075,7 @@ onAuthStateChanged(auth, async (user) => {
   $("empJoin").value = today();
   $("taskDeadline").value = today();
   applyGates();
+  fillAccount();
   if (!started) { started = true; startListeners(); }
 });
 
@@ -960,6 +1105,73 @@ function startListeners() {
 }
 
 // ---------- navigation ----------
+// ---------- my account ----------
+function fillAccount() {
+  $("profName").value = USER.name || "";
+  $("profContact").value = USER.contactEmail || "";
+  $("profLoginId").value = USER.loginId || USER.email;
+  $("profRole").value = roleLabel(USER.role);
+  $("profJoined").value = USER.joinDate || "-";
+  // Partner accounts are never deleted from the website
+  $("delBox").classList.toggle("hidden", USER.role === "ceo" || USER.role === "co_founder");
+}
+
+$("profileForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const name = $("profName").value.trim();
+    if (!name) throw new Error("Please enter your name.");
+    const contact = $("profContact").value.trim();
+    if (contact && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact)) throw new Error("Please enter a valid contact email.");
+    await updateDoc(doc(db, "users", USER.uid), { name, contactEmail: contact, updatedAt: serverTimestamp() });
+    USER.name = name;
+    USER.contactEmail = contact;
+    $("userName").textContent = name;
+    setMsg("profMsg", "Name updated.", true);
+  } catch (err) {
+    setMsg("profMsg", friendlyError(err));
+  }
+});
+
+$("passForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const current = $("passCurrent").value;
+    const next = $("passNew").value;
+    if (next.length < 6) throw new Error("New password must be at least 6 characters.");
+    if (next !== $("passNew2").value) throw new Error("The new passwords do not match.");
+    if (next === current) throw new Error("The new password must be different from the current one.");
+    const user = auth.currentUser;
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, current));
+    await updatePassword(user, next);
+    e.target.reset();
+    setMsg("passMsg", "Password changed.", true);
+  } catch (err) {
+    setMsg("passMsg", friendlyError(err));
+  }
+});
+
+$("delForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    if (USER.role === "ceo" || USER.role === "co_founder") throw new Error("Partner accounts cannot be deleted here.");
+    if ($("delConfirm").value.trim() !== "DELETE") throw new Error("Type DELETE in capital letters to confirm.");
+    const password = $("delPassword").value;
+    if (!password) throw new Error("Enter your current password.");
+    const sure = await askDialog("Delete your account permanently? You will be signed out and cannot log in again.", { okText: "Delete my account", danger: true });
+    if (sure === null) return;
+    const user = auth.currentUser;
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+    // Audit first: the audit rule needs this profile to exist
+    await audit("user.self_delete", USER.loginId || USER.email);
+    await deleteDoc(doc(db, "users", USER.uid));
+    await deleteUser(user);
+    location.replace("login.html");
+  } catch (err) {
+    setMsg("delMsg", friendlyError(err));
+  }
+});
+
 function showTab(name) {
   document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab-section").forEach((s) => s.classList.toggle("hidden", s.id !== `tab-${name}`));
@@ -968,6 +1180,15 @@ function showTab(name) {
 }
 document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 $("menuToggleBtn").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+document.addEventListener("click", (e) => {
+  const sb = $("sidebar");
+  if (!sb.classList.contains("open")) return;
+  if (sb.contains(e.target) || $("menuToggleBtn").contains(e.target)) return;
+  sb.classList.remove("open");
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") $("sidebar").classList.remove("open");
+});
 $("logoutBtn").addEventListener("click", async () => { await signOut(auth); location.replace("login.html"); });
 
 // ---------- render ----------
@@ -1177,11 +1398,44 @@ function renderEquity() {
   $("invMember").value = cur;
 }
 
+function renderOwners() {
+  const owners = ["ceo", "co_founder"].map((role) => ({ role, u: S.users.find((x) => x.role === role) }));
+  $("ownersList").innerHTML = owners.map(({ role, u }) => {
+    if (!u) return `
+      <div class="list-item">
+        <div>
+          <strong>${roleLabel(role)}</strong>
+          <span class="pill status-pending">Not set up</span>
+          <div class="muted">Create this login in the Firebase Console (see the setup note below).</div>
+        </div>
+      </div>`;
+    const canEdit = u.id === USER.uid || (CAN.ceo && u.role === "co_founder");
+    return `
+      <div class="list-item">
+        <div>
+          <strong>${esc(u.name || "—")}</strong>
+          <span class="pill">${esc(roleLabel(u.role))}</span>
+          ${u.id === USER.uid ? '<span class="pill">You</span>' : ""}
+          <div class="muted">Login: ${esc(u.loginId || u.email || "")}</div>
+          <div class="muted">Contact: ${esc(u.contactEmail || "not set")}</div>
+        </div>
+        <div>${canEdit ? `<button class="btn-qty" data-act="owner-edit" data-id="${esc(u.id)}">Edit</button>` : ""}</div>
+      </div>`;
+  }).join("");
+  const co = S.users.find((x) => x.role === "co_founder");
+  $("ownerChecklist").textContent = !co
+    ? "Co-founder setup: not done. Create the login in Firebase Console with role co_founder, then add the contact email here."
+    : (co.contactEmail ? "Co-founder setup: complete." : "Co-founder setup: login is ready. Add the contact email.");
+}
+
 function renderTeam() {
   if (!CAN.exec) return;
+  renderOwners();
   const users = [...S.users].sort((a, b) => (a.role === "pending" ? -1 : 0) - (b.role === "pending" ? -1 : 0) || String(a.name).localeCompare(String(b.name)));
   $("userList").innerHTML = users.length ? users.map((u) => {
     const isMe = u.id === USER.uid;
+    const pendingRow = u.role === "pending";
+    const selRole = pendingRow ? (u.requestedRole || "employee") : u.role;
     return `
     <div class="list-item">
       <div>
@@ -1189,11 +1443,12 @@ function renderTeam() {
         <span class="pill ${u.role === "pending" ? "status-pending" : ""}">${esc(roleLabel(u.role))}</span>
         ${isMe ? '<span class="pill">You</span>' : ""}
         <div class="muted">${esc(u.loginId || u.email || "")}</div>
+        ${pendingRow ? `<div class="muted">Requested role: ${esc(roleLabel(u.requestedRole || "employee"))} · ${u.emailVerified ? "Email verified" : "Email not verified yet"}</div>` : ""}
       </div>
       <div>
         <select class="role-select" id="role-${esc(u.id)}" ${isMe ? "disabled" : ""}>
-          ${ROLE_OPTIONS.filter((r) => r !== "ceo" || u.role === "ceo").map((r) =>
-            `<option value="${r}" ${r === u.role ? "selected" : ""}>${roleLabel(r)}</option>`).join("")}
+          ${(pendingRow ? PENDING_CHOICES : ROLE_OPTIONS.filter((r) => r !== "pending" && (r !== "ceo" || u.role === "ceo"))).map((r) =>
+            `<option value="${r}" ${r === selRole ? "selected" : ""}>${roleLabel(r)}</option>`).join("")}
         </select>
         ${isMe ? "" : `<button class="btn-approve" data-act="user-role" data-id="${esc(u.id)}">Save</button>`}
         ${!isMe && u.email && !u.email.endsWith("@portal.local") ? `<button class="btn-qty" data-act="user-reset" data-id="${esc(u.id)}">Reset password</button>` : ""}
@@ -1407,7 +1662,8 @@ async function createTeamAccount(name, loginId, pass, role, approvalId = null) {
 // Every account goes through approval. The temporary password is typed by the approver.
 async function requestAccount(name, loginId, role) {
   checkAccountBasics(name, loginId, role);
-  const key = `account_${loginId.toLowerCase().replace(/[^a-z0-9]/g, "_")}`;
+  let key = `account_${loginId.toLowerCase().replace(/[^a-z0-9]/g, "_")}`;
+  if (S.approvals.find((x) => x.id === key)?.status === "done") key += `_${Date.now().toString(36)}`;
   return perform("account.create", key, `${name} (${roleLabel(role)}) - ${loginId}`, { name, loginId, role, approvalId: key });
 }
 
@@ -1703,10 +1959,16 @@ function askDialog(message, { input = false, okText = "Confirm", danger = false,
     $("askInput").classList.toggle("hidden", !input);
     $("askOk").textContent = okText;
     $("askOk").className = danger ? "btn-danger-sm" : "btn-primary-sm";
-    const done = (val) => { $("askInput").value = ""; dlg.close(); resolve(val); };
+    const onCancel = (e) => { e.preventDefault(); done(null); };
+    const done = (val) => {
+      dlg.removeEventListener("cancel", onCancel);
+      $("askInput").value = "";
+      if (dlg.open) dlg.close();
+      resolve(val);
+    };
     $("askOk").onclick = () => done(input ? (secret ? ($("askInput").value || null) : ($("askInput").value.trim() || null)) : "");
     $("askCancel").onclick = () => done(null);
-    dlg.addEventListener("cancel", (e) => { e.preventDefault(); done(null); }, { once: true });
+    dlg.addEventListener("cancel", onCancel);
     // Enter confirms, Escape cancels (the dialog form itself never submits)
     $("askInput").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("askOk").click(); } };
     dlg.showModal();
@@ -1740,8 +2002,8 @@ async function perform(type, key, label, payload) {
   if (existing?.status === "pending") throw new Error("This request is already waiting for your partner.");
   if (existing?.status === "approved") throw new Error("This request was already approved.");
   const who = { requestedBy: USER.uid, requestedByName: USER.name || USER.email, requestedByRole: USER.role || "", createdAt: serverTimestamp() };
-  if (existing?.status === "rejected") {
-    if (existing.requestedBy !== USER.uid) throw new Error("This request was rejected. Ask the partner who sent it to send it again.");
+  if (existing?.status === "rejected" || existing?.status === "done") {
+    if (existing.requestedBy !== USER.uid) throw new Error("This request was already handled. Ask the partner who sent it to send it again.");
     await updateDoc(doc(db, "approvals", key), { status: "pending", label, payload, ...who });
   } else {
     await setDoc(doc(db, "approvals", key), { type, label, payload, status: "pending", ...who });
@@ -1840,7 +2102,6 @@ function renderApprovals() {
     let actions = "";
     if (st === "pending") {
       if (mine) actions = '<span class="muted">Waiting for approval</span>';
-      else if (a.firstApprovedBy === USER.uid) actions = '<span class="muted">Waiting for the other partner</span>';
       else if (canDecide(a)) actions = `<button class="btn-approve" data-act="approval-ok" data-id="${esc(a.id)}">Approve</button>
            <button class="btn-reject" data-act="approval-no" data-id="${esc(a.id)}">Reject</button>`;
       else actions = '<span class="muted">Waiting for the CEO</span>';
@@ -1850,9 +2111,11 @@ function renderApprovals() {
       <div style="flex:1;min-width:200px;">
         <strong>${esc(APPROVAL_TEXT[a.type] || a.type)}</strong>
         <span class="pill ${cls}">${esc(st)}</span>
-        <div class="muted">${esc(a.label || "")} · requested by ${esc(a.requestedByName || "—")}${mine ? " (you)" : ""} · ${esc(fmtTime(a.createdAt))}${a.firstApprovedBy ? " · 1 of 2 partners approved" : ""}${a.rejectReason ? " · Reason: " + esc(a.rejectReason) : ""}</div>
+        <div class="muted">${esc(a.label || "")} · requested by ${esc(a.requestedByName || "—")}${mine ? " (you)" : ""} · ${esc(fmtTime(a.createdAt))}${a.rejectReason ? " · Reason: " + esc(a.rejectReason) : ""}</div>
       </div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${actions}</div>
+      ${(a.comments || []).length ? `<div class="muted" style="flex-basis:100%;">${(a.comments || []).map((c) => `<div>${esc(c.byName || "")}: ${esc(c.text || "")}</div>`).join("")}</div>` : ""}
+      ${st === "pending" && CAN.exec ? `<div style="display:flex;gap:6px;flex-basis:100%;"><input type="text" id="note-${esc(a.id)}" maxlength="300" placeholder="Add a note for the other partner" style="flex:1;" /><button class="btn-qty" data-act="approval-note" data-id="${esc(a.id)}">Add note</button></div>` : ""}
     </div>`;
   }).join("") : '<p class="muted" style="margin:0;">No requests yet.</p>';
 }
@@ -1864,6 +2127,29 @@ document.addEventListener("click", async (e) => {
   const { act, id } = btn.dataset;
   try {
     switch (act) {
+      case "owner-edit": {
+        const target = S.users.find((u) => u.id === id);
+        if (!target) return;
+        const isMe = target.id === USER.uid;
+        if (!isMe && !(CAN.ceo && target.role === "co_founder")) throw new Error("You cannot edit this contact.");
+        let name = target.name || "";
+        if (isMe) {
+          const typedName = await askDialog("Your full name", { input: true, okText: "Next" });
+          if (typedName === null) return;
+          name = typedName.trim() || name;
+        }
+        const typedMail = await askDialog("Contact email", { input: true, okText: "Save" });
+        if (typedMail === null) return;
+        const contact = typedMail.trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact)) throw new Error("Please enter a valid email address.");
+        const data = { contactEmail: contact, updatedAt: serverTimestamp() };
+        if (isMe) data.name = name;
+        await updateDoc(doc(db, "users", id), data);
+        if (isMe) { USER.name = name; USER.contactEmail = contact; $("userName").textContent = name; }
+        await audit("owner.update", target.loginId || target.email);
+        notify("Saved.");
+        break;
+      }
       case "emp-toggle": {
         const emp = S.employees.find((x) => x.id === id);
         if (!emp) return;
@@ -1997,18 +2283,9 @@ document.addEventListener("click", async (e) => {
         if (!req || req.status !== "pending") return;
         if (req.requestedBy === USER.uid) throw new Error("You cannot approve your own request.");
         if (!canDecide(req)) throw new Error("This request needs a different approver.");
-        if (req.firstApprovedBy === USER.uid) throw new Error("You already gave the first approval. The other partner must approve.");
-        // Account requests from management, admin, HR or staff need BOTH partners. First approval is saved here.
-        const reqRole = req.requestedByRole || S.users.find((u) => u.id === req.requestedBy)?.role || "";
-        const needsBoth = req.type === "account.create" && !["ceo", "co_founder"].includes(reqRole);
-        if (needsBoth && !req.firstApprovedBy) {
-          await updateDoc(doc(db, "approvals", id), { firstApprovedBy: USER.uid, firstApprovedAt: serverTimestamp() });
-          notify("First approval saved. The other partner must approve too.");
-          break;
-        }
         let secret = "";
         if (req.type === "account.create") {
-          // The CEO sets the temporary password now. It is used once and never saved to the request.
+          // The approving partner sets the temporary password now. It is used once and never saved to the request.
           secret = await askDialog(`Temporary password for ${req.payload.name} (${req.payload.loginId}). Minimum 6 characters.`,
             { input: true, secret: true, okText: "Create account" });
           if (!secret) return;
@@ -2024,6 +2301,16 @@ document.addEventListener("click", async (e) => {
         }
         await updateDoc(doc(db, "approvals", id), { status: "done", decidedAt: serverTimestamp() });
         notify("Approved and applied.");
+        break;
+      }
+      case "approval-note": {
+        const req = S.approvals.find((x) => x.id === id);
+        if (!req || req.status !== "pending") return;
+        const text = ($(`note-${id}`)?.value || "").trim();
+        if (!text) throw new Error("Please write a note first.");
+        const comments = [...(req.comments || []), { by: USER.uid, byName: USER.email, text: text.slice(0, 300), at: new Date().toISOString() }];
+        await updateDoc(doc(db, "approvals", id), { comments: comments.slice(-50) });
+        notify("Note added.");
         break;
       }
       case "approval-no": {
@@ -2042,6 +2329,15 @@ document.addEventListener("click", async (e) => {
         const target = S.users.find((u) => u.id === id);
         if (!target || newRole === target.role) return;
         if (newRole === "ceo") throw new Error("Only one CEO is allowed.");
+        if (target.role === "pending") {
+          // The CEO or co-founder approves a sign-up: it becomes the requested role, or Disabled to reject
+          if (!CAN.exec) throw new Error("Only the CEO or co-founder can approve sign-ups.");
+          if (!PENDING_CHOICES.includes(newRole)) throw new Error("Choose a role for this sign-up.");
+          await updateDoc(doc(db, "users", id), { role: newRole, roleChangedBy: USER.uid, roleChangedAt: serverTimestamp() });
+          await audit("user.approve", `${target.loginId || target.email}: pending -> ${newRole}`);
+          notify(newRole === "disabled" ? "Sign-up rejected." : "Account approved.");
+          break;
+        }
         const label = `${target.name || target.loginId || target.email}: ${roleLabel(target.role)} → ${roleLabel(newRole)}`;
         const partnerChange = ["ceo", "co_founder"].includes(target.role) || ["ceo", "co_founder"].includes(newRole);
         if (partnerChange) {

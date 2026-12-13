@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Roles live in users/{uid} -> { role, name, email, loginId }
-// Roles: ceo | co_founder | management | admin | employee | pending | disabled
+// Roles: ceo | co_founder | management | admin | hr | accountant | engineer | tech_lead | technician | qa | sales | intern | employee | pending | disabled
 // The CEO and the co-founder are 50/50 partners. Anything sensitive needs the OTHER partner's approval.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -25,17 +25,17 @@ service cloud.firestore {
 
     // Can change inventory and create tasks
     function isStock() {
-      return roleIs(['ceo', 'co_founder', 'admin']);
+      return roleIs(['ceo', 'co_founder', 'admin', 'technician', 'tech_lead']);
     }
 
     // Can view partner, investment and income data
     function isFinanceView() {
-      return roleIs(['ceo', 'co_founder', 'management']);
+      return roleIs(['ceo', 'co_founder', 'management', 'accountant']);
     }
 
     // Any approved team member
     function isStaff() {
-      return roleIs(['ceo', 'co_founder', 'management', 'admin', 'hr', 'employee']);
+      return roleIs(['ceo', 'co_founder', 'management', 'admin', 'hr', 'accountant', 'engineer', 'tech_lead', 'technician', 'qa', 'sales', 'intern', 'employee']);
     }
 
     // Can see the employee list and add employees (HR, admin, management, and the partners)
@@ -45,7 +45,7 @@ service cloud.firestore {
 
     // Can view attendance for everyone
     function isViewer() {
-      return roleIs(['ceo', 'co_founder', 'management', 'admin']);
+      return roleIs(['ceo', 'co_founder', 'management', 'admin', 'tech_lead']);
     }
 
     // True only when the request with this id exists and a partner has approved it.
@@ -54,19 +54,30 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/approvals/$(key)).data.status == 'approved';
     }
 
-    // Users: no public sign-up. CEO creates team accounts and sets ordinary roles. Partner roles (ceo, co_founder) change only with the other partner's approval.
+    // Users: no public sign-up. Team accounts come from an approved request (one partner approves). Partner roles (ceo, co_founder) change only with the other partner's approval.
     match /users/{uid} {
       // Partners and viewers (management, admin) see the team list; roles and names only, no pay data
       allow read: if signedIn() && (request.auth.uid == uid || isViewer());
       // No public sign-up. Accounts are created only from an approved "account.create" request.
-      allow create: if isPartner()
-        && request.resource.data.role in ['management', 'admin', 'hr', 'employee']
+      // Create Account form: a person may create only their own "pending" profile. The CEO then sets the role.
+      allow create: if (request.auth.uid == uid
+          && request.resource.data.role == 'pending'
+          && request.resource.data.keys().hasOnly(['name', 'email', 'loginId', 'role', 'requestedRole', 'createdAt'])
+          && request.resource.data.requestedRole in ['management', 'admin', 'hr', 'accountant', 'engineer', 'tech_lead', 'technician', 'qa', 'sales', 'intern', 'employee'])
+        || (isPartner()
+        && request.resource.data.role in ['management', 'admin', 'hr', 'accountant', 'engineer', 'tech_lead', 'technician', 'qa', 'sales', 'intern', 'employee']
         && request.resource.data.approvalId is string
         && approved(request.resource.data.approvalId)
         && get(/databases/$(database)/documents/approvals/$(request.resource.data.approvalId)).data.type == 'account.create'
         && get(/databases/$(database)/documents/approvals/$(request.resource.data.approvalId)).data.payload.loginId == request.resource.data.loginId
-        && get(/databases/$(database)/documents/approvals/$(request.resource.data.approvalId)).data.payload.role == request.resource.data.role;
+        && get(/databases/$(database)/documents/approvals/$(request.resource.data.approvalId)).data.payload.role == request.resource.data.role);
       allow update: if (
+          // Anyone can change their own name (role and login ID stay as they are)
+          request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt', 'emailVerified', 'contactEmail'])
+          && (!('emailVerified' in request.resource.data) || request.resource.data.emailVerified == true)
+          && (!('contactEmail' in request.resource.data) || request.resource.data.contactEmail is string)
+        ) || (
           roleIs(['ceo'])
           && !(resource.data.role in ['ceo', 'co_founder'])
           && !(request.resource.data.role in ['ceo', 'co_founder'])
@@ -76,8 +87,21 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/approvals/$('role_' + uid)).data.payload.from == resource.data.role
           && get(/databases/$(database)/documents/approvals/$('role_' + uid)).data.payload.to == request.resource.data.role
           && get(/databases/$(database)/documents/approvals/$('role_' + uid)).data.requestedBy != request.auth.uid
+        ) || (
+          // CEO or co-founder decides a sign-up: pending -> requested role, or disabled to reject
+          isPartner()
+          && resource.data.role == 'pending'
+          && request.resource.data.role in ['management', 'admin', 'hr', 'accountant', 'engineer', 'tech_lead', 'technician', 'qa', 'sales', 'intern', 'employee', 'disabled']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'roleChangedBy', 'roleChangedAt'])
+        ) || (
+          // CEO sets the contact email of the co-founder (no login or role change)
+          roleIs(['ceo'])
+          && resource.data.role == 'co_founder'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contactEmail', 'updatedAt'])
+          && request.resource.data.contactEmail is string
         );
-      allow delete: if roleIs(['ceo']) && !(resource.data.role in ['ceo', 'co_founder']);
+      // CEO removes ordinary team profiles; anyone may delete their own profile unless they are a partner
+      allow delete: if (roleIs(['ceo']) || request.auth.uid == uid) && !(resource.data.role in ['ceo', 'co_founder']);
     }
 
     // Employee list: visible and addable by isPeople(). Only the CEO changes a profile
@@ -124,17 +148,25 @@ service cloud.firestore {
     // Partners approve or reject small expenses directly. Large approvals and all deletes need approval.
     match /expenses/{id} {
       allow read: if isStaff();
-      allow create: if isPartner() || (
-        isStaff()
+      // Everyone submits as pending. The only approved record a partner writes is the payroll entry.
+      allow create: if isStaff()
         && request.resource.data.status == 'pending'
         && request.resource.data.submittedBy == request.auth.uid
-      );
+        || (isPartner()
+        && request.resource.data.submittedBy == request.auth.uid
+        && request.resource.data.category == 'salary'
+        && request.resource.data.status == 'approved'
+        && request.resource.data.salaryId is string);
       // Reject: any partner. Approve: small expense submitted by someone else, or any expense the other partner approved.
-      allow update: if isPartner() && (
-        request.resource.data.status == 'rejected'
-        || (resource.data.amount <= 50000 && resource.data.submittedBy != request.auth.uid)
-        || approved('expense_approve_' + id)
-      );
+      // Only the decision fields may change; amount, title and submitter are locked.
+      allow update: if isPartner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvedBy', 'approvedAt', 'rejectReason'])
+        && request.resource.data.status in ['approved', 'rejected']
+        && (
+          request.resource.data.status == 'rejected'
+          || (resource.data.amount <= 50000 && resource.data.submittedBy != request.auth.uid)
+          || approved('expense_approve_' + id)
+        );
       allow delete: if isPartner() && (
         approved('delete_expenses_' + id)
         || (resource.data.category == 'salary' && approved('delete_salaries_' + resource.data.salaryId))
@@ -159,45 +191,30 @@ service cloud.firestore {
         && request.resource.data.requestedBy == request.auth.uid
         && request.resource.data.status == 'pending'
         && (request.resource.data.type != 'account.create'
-            || request.resource.data.payload.role in ['management', 'admin', 'hr', 'employee']);
+            || request.resource.data.payload.role in ['management', 'admin', 'hr', 'accountant', 'engineer', 'tech_lead', 'technician', 'qa', 'sales', 'intern', 'employee']);
       allow update: if (
-          // A: one partner decides. Rejects always; approval for partner requests and employee edits.
+          // A: one partner decides. Rejects always; approval for partner requests, employee edits and team accounts.
           canDecide(resource.data.type)
           && resource.data.status == 'pending'
           && resource.data.requestedBy != request.auth.uid
           && (
             request.resource.data.status == 'rejected'
             || (request.resource.data.status == 'approved'
-                && (resource.data.type == 'employee.edit' || requesterIsPartner(resource.data.requestedBy)))
+                && (resource.data.type in ['employee.edit', 'account.create'] || requesterIsPartner(resource.data.requestedBy)))
           )
           && request.resource.data.decidedBy == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedAt', 'rejectReason'])
         ) || (
-          // B: account request from management/admin/HR/staff: the first partner's approval is saved
-          resource.data.status == 'pending'
-          && resource.data.type == 'account.create'
-          && !requesterIsPartner(resource.data.requestedBy)
-          && isPartner()
-          && resource.data.requestedBy != request.auth.uid
-          && !('firstApprovedBy' in resource.data)
+          // Partners leave a note on a pending request. A note never decides the request.
+          isPartner()
+          && resource.data.status == 'pending'
           && request.resource.data.status == 'pending'
-          && request.resource.data.firstApprovedBy == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['firstApprovedBy', 'firstApprovedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments'])
+          && request.resource.data.comments is list
+          && request.resource.data.comments.size() <= 50
         ) || (
-          // C: the other partner gives the second approval
-          resource.data.status == 'pending'
-          && resource.data.type == 'account.create'
-          && !requesterIsPartner(resource.data.requestedBy)
-          && isPartner()
-          && resource.data.requestedBy != request.auth.uid
-          && 'firstApprovedBy' in resource.data
-          && resource.data.firstApprovedBy != request.auth.uid
-          && request.resource.data.status == 'approved'
-          && request.resource.data.decidedBy == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedAt'])
-        ) || (
-          // Rejected request sent again by its requester
-          resource.data.status == 'rejected'
+          // Rejected or completed request sent again by its requester (for example a second role change)
+          resource.data.status in ['rejected', 'done']
           && resource.data.requestedBy == request.auth.uid
           && request.resource.data.requestedBy == request.auth.uid
           && request.resource.data.status == 'pending'
