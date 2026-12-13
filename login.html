@@ -292,39 +292,10 @@ form{ width: 100%; }
             </form>
         </div>
 
-        <div class="form-box register">
-            <form id="regForm" novalidate onsubmit="return false;">
-                <h1>Create Account</h1>
-                <div class="input-box">
-                    <input type="text" id="regName" placeholder="Full Name" autocomplete="name" required>
-                    <i class='bx bxs-user'></i>
-                </div>
-                <div class="input-box">
-                    <input type="email" id="regEmail" placeholder="Email" autocomplete="email" required>
-                    <i class='bx bxs-envelope'></i>
-                </div>
-                <div class="input-box">
-                    <input type="password" id="regPass" placeholder="Password (min 6 characters)" autocomplete="new-password" required>
-                    <i class='bx bxs-lock-alt'></i>
-                </div>
-                <div class="input-box">
-                    <input type="password" id="regPass2" placeholder="Confirm Password" autocomplete="new-password" required>
-                    <i class='bx bxs-lock-alt'></i>
-                </div>
-                <div class="input-box">
-                    <input type="text" id="regCode" placeholder="Access Code" autocomplete="off" required>
-                    <i class='bx bxs-key'></i>
-                </div>
-                <div class="msg" id="regMsg"></div>
-                <button type="submit" class="btn" id="regBtn">Create Account</button>
-            </form>
-        </div>
-
         <div class="toggle-box">
             <div class="toggle-panel toggle-left">
                 <h1>Hello, Welcome!</h1>
-                <p>Don't have an account?</p>
-                <button class="btn register-btn" type="button">Register</button>
+                <p>Accounts are created by the CEO only.</p>
             </div>
 
             <div class="toggle-panel toggle-right">
@@ -338,12 +309,7 @@ form{ width: 100%; }
     <!-- Animation script: plain script, so the slide works even if Firebase fails to load -->
     <script>
 const container = document.querySelector('.container');
-const registerBtn = document.querySelector('.register-btn');
 const loginBtn = document.querySelector('.login-btn');
-
-registerBtn.addEventListener('click', () => {
-    container.classList.add('active');
-})
 
 loginBtn.addEventListener('click', () => {
     container.classList.remove('active');
@@ -351,8 +317,8 @@ loginBtn.addEventListener('click', () => {
     </script>
 
     <script type="module">import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 // Firebase Console -> Project settings -> Your apps -> Web app -> Config.
 // Paste the real values here. These are not secret; real protection comes from firestore.rules.
@@ -367,14 +333,10 @@ const firebaseConfig = {
 };
 
 // Shared access settings used by login.html and dashboard.js.
-// NOTE: anything in browser JavaScript can be read by anyone who opens the page source.
-// The access code only controls who may REQUEST an account. Real access is granted only when the CEO
-// approves the account and sets its role in Firestore (see firestore.rules).
-
-const SIGNUP_CODE = "586628";
+// There is no public sign-up. Only the CEO creates accounts (from the dashboard, after login). See firestore.rules.
 
 // Roles that may enter the dashboard. "pending" and "disabled" are blocked.
-const APP_ROLES = ["ceo", "co_founder", "management", "admin", "employee"];
+const APP_ROLES = ["ceo", "co_founder", "management", "admin", "hr", "employee"];
 
 // Team members log in with a plain ID; Firebase Auth still needs an email, so the ID is mapped to this domain.
 const LOGIN_DOMAIN = "portal.local";
@@ -453,39 +415,7 @@ if (auth) {
         }
     });
 
-    // Sign-up: needs the access code; account starts as "pending" until the CEO approves
-    $("regForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const btn = $("regBtn");
-        btn.disabled = true;
-        setMsg("regMsg", "");
-        try {
-            const name = $("regName").value.trim();
-            const email = $("regEmail").value.trim();
-            const pass = $("regPass").value;
-            const pass2 = $("regPass2").value;
-            const code = $("regCode").value.trim();
-            if (!name) throw new Error("Please enter your full name.");
-            if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error("Please enter a valid email.");
-            if (pass.length < 6) throw new Error("Password must be at least 6 characters.");
-            if (pass !== pass2) throw new Error("Passwords do not match.");
-            if (code !== SIGNUP_CODE) throw new Error("Invalid access code.");
-
-            const cred = await createUserWithEmailAndPassword(auth, email, pass);
-            await setDoc(doc(db, "users", cred.user.uid), {
-                name, email, role: "pending", createdAt: serverTimestamp()
-            });
-            await signOut(auth);
-            e.target.reset();
-            setMsg("regMsg", "Account created. Please wait for the CEO to approve it.", true);
-        } catch (err) {
-            if (auth.currentUser) await signOut(auth);
-            setMsg("regMsg", friendly(err));
-        } finally {
-            btn.disabled = false;
-        }
-    });
-
+    // Public sign-up is removed: only the CEO creates accounts (from the dashboard, after login).
     $("forgotLink").addEventListener("click", async (e) => {
         e.preventDefault();
         const value = $("loginEmail").value.trim();

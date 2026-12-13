@@ -268,7 +268,7 @@
       <div class="nav-section">Workspace</div>
       <nav class="nav-list">
         <button class="nav-btn active" data-tab="overview">Overview</button>
-        <button class="nav-btn gate-off" data-gate="exec" data-tab="employees">Employees &amp; Salary</button>
+        <button class="nav-btn gate-off" data-gate="people" data-tab="employees">Employees</button>
         <button class="nav-btn" data-tab="inventory">Inventory</button>
         <button class="nav-btn" data-tab="expenses">Expenses</button>
         <button class="nav-btn" data-tab="tasks">Tasks</button>
@@ -276,7 +276,7 @@
         <button class="nav-btn" data-tab="worklog">Daily Work Log</button>
         <button class="nav-btn gate-off" data-gate="finance" data-tab="equity">Partners &amp; Investment</button>
         <button class="nav-btn gate-off" data-gate="exec" data-tab="team">Team &amp; Access</button>
-        <button class="nav-btn gate-off" data-gate="exec" data-tab="approvals">Approvals</button>
+        <button class="nav-btn gate-off" data-gate="people" data-tab="approvals">Approvals</button>
         <button class="nav-btn gate-off" data-gate="exec" data-tab="audit">Audit Log</button>
       </nav>
     </div>
@@ -301,8 +301,8 @@
       <div class="summary-grid">
         <div class="stat-card">
           <div class="stat-label">Total Expenses (excl. rejected)</div>
-          <div class="stat-value" id="ovExpense">৳0</div>
-          <div class="stat-sub" id="ovApproved">Approved: ৳0</div>
+          <div class="stat-value" id="ovExpense">Tk 0</div>
+          <div class="stat-sub" id="ovApproved">Approved: Tk 0</div>
         </div>
         <div class="stat-card warn">
           <div class="stat-label">Pending Approvals</div>
@@ -320,20 +320,20 @@
       <div class="summary-grid">
         <div class="stat-card info gate-off" data-gate="finance">
           <div class="stat-label">Total Investment</div>
-          <div class="stat-value" id="ovInvest">৳0</div>
+          <div class="stat-value" id="ovInvest">Tk 0</div>
         </div>
         <div class="stat-card gate-off" data-gate="finance">
           <div class="stat-label">Total Income</div>
-          <div class="stat-value" id="ovIncome">৳0</div>
+          <div class="stat-value" id="ovIncome">Tk 0</div>
         </div>
         <div class="stat-card gate-off" id="ovNetCard" data-gate="finance">
           <div class="stat-label">Net Profit / Loss</div>
-          <div class="stat-value" id="ovNet">৳0</div>
+          <div class="stat-value" id="ovNet">Tk 0</div>
           <div class="stat-sub">Income − Approved Expenses</div>
         </div>
         <div class="stat-card warn gate-off" data-gate="exec">
           <div class="stat-label">Salary Due This Month</div>
-          <div class="stat-value" id="ovSalaryDue">৳0</div>
+          <div class="stat-value" id="ovSalaryDue">Tk 0</div>
         </div>
       </div>
       <div class="box">
@@ -465,11 +465,31 @@
     </section>
 
     <!-- EMPLOYEES & SALARY (CEO / co-founder) -->
-    <section id="tab-employees" class="tab-section hidden gate-off" data-gate="exec">
+    <section id="tab-employees" class="tab-section hidden gate-off" data-gate="people">
       <div class="tab-grid">
         <div>
+          <div class="box gate-off" data-gate="requestAcc">
+            <h3>Request Team Account</h3>
+            <form id="reqAccForm" novalidate>
+              <label for="reqName">Full Name *</label>
+              <input type="text" id="reqName" maxlength="80" required />
+              <label for="reqLoginId">Work Email (used to log in) *</label>
+              <input type="email" id="reqLoginId" maxlength="120" placeholder="e.g. rifat@company.com" required />
+              <label for="reqRole">Role *</label>
+              <select id="reqRole" required>
+                <option value="management">Management</option>
+                <option value="admin">Admin</option>
+                <option value="hr">HR</option>
+                <option value="employee">Employee</option>
+              </select>
+              <button type="submit" class="btn-primary">Send to CEO for Approval</button>
+              <div id="reqAccMsg" class="err"></div>
+            </form>
+            <div class="muted" style="margin-top:10px">Management, admin, HR and staff requests need BOTH the CEO and the co-founder to approve. A co-founder request needs only the CEO. The password is typed by the approver and never stored.</div>
+          </div>
+
           <div class="box">
-            <h3>New Employee Profile</h3>
+            <h3 id="empFormTitle">New Employee Profile</h3>
             <form id="employeeForm" novalidate>
               <label for="empName">Full Name *</label>
               <input type="text" id="empName" maxlength="80" required />
@@ -488,23 +508,24 @@
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
               </select>
-              <button type="submit" class="btn-primary">Save Employee</button>
+              <button type="submit" class="btn-primary" id="empSubmit">Save Employee</button>
+              <button type="button" class="btn-qty hidden" id="empCancelEdit">Cancel edit</button>
               <div id="empMsg" class="err"></div>
             </form>
           </div>
 
-          <div class="box">
+          <div class="box gate-off" data-gate="exec">
             <h3>Salary Entry (Monthly)</h3>
             <form id="salaryForm" novalidate>
               <label for="salEmployee">Employee *</label>
               <select id="salEmployee" required></select>
               <label for="salMonth">Month *</label>
               <input type="month" id="salMonth" required />
-              <label for="salBase">Base Salary (৳) *</label>
+              <label for="salBase">Base Salary (Tk) *</label>
               <input type="number" id="salBase" min="0" step="0.01" required />
-              <label for="salBonus">Bonus / Allowance (৳)</label>
+              <label for="salBonus">Bonus / Allowance (Tk)</label>
               <input type="number" id="salBonus" min="0" step="0.01" value="0" />
-              <label for="salDeduction">Deduction (৳)</label>
+              <label for="salDeduction">Deduction (Tk)</label>
               <input type="number" id="salDeduction" min="0" step="0.01" value="0" />
               <button type="submit" class="btn-primary">Save Salary</button>
               <div id="salMsg" class="err"></div>
@@ -517,7 +538,7 @@
             <h3>Employee List</h3>
             <div id="empList">Loading...</div>
           </div>
-          <div class="box">
+          <div class="box gate-off" data-gate="exec">
             <h3>Salary Records</h3>
             <div class="info-banner">When a salary is marked Paid, an expense titled "Payroll YYYY-MM" is added automatically. It does not include the employee's name.</div>
             <div id="salList">Loading...</div>
@@ -564,7 +585,7 @@
           <form id="expenseForm" novalidate>
             <label for="expTitle">Expense Title *</label>
             <input type="text" id="expTitle" maxlength="100" required />
-            <label for="expAmount">Amount (৳) *</label>
+            <label for="expAmount">Amount (Tk) *</label>
             <input type="number" id="expAmount" min="1" step="0.01" required />
             <label for="expCategory">Category *</label>
             <select id="expCategory" required>
@@ -620,10 +641,10 @@
     <section id="tab-equity" class="tab-section hidden gate-off" data-gate="finance">
       <div class="info-banner" id="shareBanner">Total share: —</div>
       <div class="summary-grid">
-        <div class="stat-card info"><div class="stat-label">Total Investment</div><div class="stat-value" id="eqInvest">৳0</div></div>
-        <div class="stat-card"><div class="stat-label">Total Income</div><div class="stat-value" id="eqIncome">৳0</div></div>
-        <div class="stat-card warn"><div class="stat-label">Approved Expenses</div><div class="stat-value" id="eqExpense">৳0</div></div>
-        <div class="stat-card info" id="eqNetCard"><div class="stat-label">Net Profit / Loss</div><div class="stat-value" id="eqNet">৳0</div></div>
+        <div class="stat-card info"><div class="stat-label">Total Investment</div><div class="stat-value" id="eqInvest">Tk 0</div></div>
+        <div class="stat-card"><div class="stat-label">Total Income</div><div class="stat-value" id="eqIncome">Tk 0</div></div>
+        <div class="stat-card warn"><div class="stat-label">Approved Expenses</div><div class="stat-value" id="eqExpense">Tk 0</div></div>
+        <div class="stat-card info" id="eqNetCard"><div class="stat-label">Net Profit / Loss</div><div class="stat-value" id="eqNet">Tk 0</div></div>
       </div>
       <div class="warn-banner">These figures are estimates. Tax, depreciation and unpaid bills are not included. Check with your accountant before relying on them.</div>
 
@@ -638,7 +659,7 @@
               <input type="text" id="memberRole" maxlength="80" />
               <label for="memberShare">Share (%) *</label>
               <input type="number" id="memberShare" min="0" max="100" step="0.01" required />
-              <label for="memberInitial">Initial Investment (৳)</label>
+              <label for="memberInitial">Initial Investment (Tk)</label>
               <input type="number" id="memberInitial" min="0" step="0.01" value="0" />
               <button type="submit" class="btn-primary">Save Member</button>
               <div id="memMsg" class="err"></div>
@@ -650,7 +671,7 @@
             <form id="investmentForm" novalidate>
               <label for="invMember">Investor *</label>
               <select id="invMember" required></select>
-              <label for="invAmount">Amount (৳) *</label>
+              <label for="invAmount">Amount (Tk) *</label>
               <input type="number" id="invAmount" min="1" step="0.01" required />
               <label for="invPurpose">Purpose (optional)</label>
               <input type="text" id="invPurpose" maxlength="160" />
@@ -664,7 +685,7 @@
             <form id="incomeForm" novalidate>
               <label for="incSource">Source / Title *</label>
               <input type="text" id="incSource" maxlength="120" required />
-              <label for="incAmount">Amount (৳) *</label>
+              <label for="incAmount">Amount (Tk) *</label>
               <input type="number" id="incAmount" min="1" step="0.01" required />
               <label for="incNote">Note (optional)</label>
               <input type="text" id="incNote" maxlength="160" />
@@ -692,7 +713,7 @@
     </section>
 
     <!-- APPROVALS (CEO sees all; co-founder sees own requests) -->
-    <section id="tab-approvals" class="tab-section hidden gate-off" data-gate="exec">
+    <section id="tab-approvals" class="tab-section hidden gate-off" data-gate="people">
       <div class="box">
         <h3>Approval Requests</h3>
         <div class="muted" style="margin-bottom:8px;">Sensitive actions by the co-founder wait here until the CEO approves them.</div>
@@ -720,18 +741,17 @@
               <input type="text" id="teamName" maxlength="80" required />
               <label for="teamLoginId">Work Email (used to log in) *</label>
               <input type="email" id="teamLoginId" maxlength="120" placeholder="e.g. rifat@company.com" required />
-              <label for="teamPass">Temporary Password *</label>
-              <input type="text" id="teamPass" minlength="6" required />
               <label for="teamRole">Role *</label>
               <select id="teamRole" required>
                 <option value="management">Management</option>
                 <option value="admin">Admin</option>
+                <option value="hr">HR</option>
                 <option value="employee">Employee</option>
               </select>
               <button type="submit" class="btn-primary">Create Account</button>
               <div id="teamMsg" class="err"></div>
             </form>
-            <div class="muted" style="margin-top:10px">Share the email and temporary password privately. The person logs in with the email and can reset the password from "Forgot password" at any time. The CEO role cannot be created here.</div>
+            <div class="muted" style="margin-top:10px">The co-founder approves this request and types the temporary password. The person can reset it later from "Forgot password". The CEO and co-founder roles cannot be created here. A co-founder account is set up once by the owner in the Firebase Console.</div>
           </div>
         </div>
 
@@ -761,7 +781,7 @@
   <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {
-  getAuth, onAuthStateChanged, signOut, createUserWithEmailAndPassword, sendPasswordResetEmail
+  getAuth, onAuthStateChanged, signOut, createUserWithEmailAndPassword, sendPasswordResetEmail, deleteUser
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, setDoc, collection, addDoc, updateDoc, deleteDoc,
@@ -781,14 +801,11 @@ const firebaseConfig = {
 };
 
 // Shared access settings used by login.html and dashboard.js.
-// NOTE: anything in browser JavaScript can be read by anyone who opens the page source.
-// The access code only controls who may REQUEST an account. Real access is granted only when the CEO
-// approves the account and sets its role in Firestore (see firestore.rules).
+// There is no public sign-up. Only the CEO creates accounts (from the dashboard, after login). See firestore.rules.
 
-const SIGNUP_CODE = "586628";
 
 // Roles that may enter the dashboard. "pending" and "disabled" are blocked.
-const APP_ROLES = ["ceo", "co_founder", "management", "admin", "employee"];
+const APP_ROLES = ["ceo", "co_founder", "management", "admin", "hr", "employee"];
 
 // Team members log in with a plain ID; Firebase Auth still needs an email, so the ID is mapped to this domain.
 const LOGIN_DOMAIN = "portal.local";
@@ -806,12 +823,12 @@ const db = getFirestore(app);
 const adminApp = initializeApp(firebaseConfig, "team-admin");
 const adminAuth = getAuth(adminApp);
 
-const ROLE_OPTIONS = ["ceo", "co_founder", "management", "admin", "employee", "pending", "disabled"];
-const TEAM_ROLES = ["management", "admin", "employee"];   // partner roles change only through approval
+const ROLE_OPTIONS = ["ceo", "co_founder", "management", "admin", "hr", "employee", "pending", "disabled"];
+const TEAM_ROLES = ["management", "admin", "hr", "employee"];   // CEO and co-founder are never created here
 
 let USER = null;
 let ROLE = null;
-let CAN = { ceo: false, exec: false, stock: false, finance: false, view: false, mark: false };
+let CAN = { ceo: false, exec: false, stock: false, finance: false, view: false, mark: false, people: false };
 let started = false;
 
 const S = {
@@ -822,12 +839,12 @@ const S = {
 // ---------- helpers ----------
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const taka = (n) => "৳" + Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+const taka = (n) => "Tk " + Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const today = () => dhakaDate();   // Dhaka calendar date (defined in the attendance section)
 const thisMonth = () => today().slice(0, 7);
 const sum = (arr, f) => arr.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 const newest = (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
-const roleLabel = (r) => ({ ceo: "CEO", co_founder: "Co-Founder", management: "Management", admin: "Admin", employee: "Employee", pending: "Pending", disabled: "Disabled" }[r] || r);
+const roleLabel = (r) => ({ ceo: "CEO", co_founder: "Co-Founder", management: "Management", admin: "Admin", hr: "HR", employee: "Employee", pending: "Pending", disabled: "Disabled" }[r] || r);
 
 function setMsg(id, text, ok = false) {
   const el = $(id);
@@ -881,7 +898,9 @@ function computeCan(role) {
     stock: ["ceo", "co_founder", "admin"].includes(role),
     finance: ["ceo", "co_founder", "management"].includes(role),
     view: ["ceo", "co_founder", "management", "admin"].includes(role),   // team attendance view
-    mark: ["ceo", "co_founder", "admin"].includes(role)                  // can correct attendance
+    mark: ["ceo", "co_founder", "admin"].includes(role),                 // can correct attendance
+    people: ["ceo", "co_founder", "management", "admin", "hr"].includes(role),  // employee list
+    requestAcc: ["co_founder", "management", "admin", "hr"].includes(role)   // may request team accounts (partner approves)
   };
 }
 
@@ -902,7 +921,7 @@ onAuthStateChanged(auth, async (user) => {
     location.replace(`login.html?msg=${reason}`);
     return;
   }
-  USER = { uid: user.uid, email: user.email || snap.data().email || "", name: snap.data().name || "", joinDate: dhakaFromTs(snap.data().createdAt) };
+  USER = { uid: user.uid, email: user.email || snap.data().email || "", name: snap.data().name || "", role: snap.data().role, joinDate: dhakaFromTs(snap.data().createdAt) };
   ROLE = role;
   CAN = computeCan(role);
   document.body.dataset.role = role;
@@ -930,9 +949,10 @@ function startListeners() {
   // Finance view (CEO, co-founder, management)
   if (CAN.finance) ["members", "investments", "incomes"].forEach(watch);
   // CEO / co-founder only
-  if (CAN.exec) ["employees", "salaries"].forEach(watch);
+  if (CAN.people) watch("employees");
+  if (CAN.exec) watch("salaries");
   // CEO only
-  if (CAN.exec) {
+  if (CAN.view) {
     onSnapshot(collection(db, "users"),
       (snap) => { S.users = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderAll(); },
       (err) => console.error("users", err.code));
@@ -998,9 +1018,18 @@ function renderOverview() {
 }
 
 function renderEmployees() {
-  if (!CAN.exec) return;
+  if (!CAN.people) return;
   const emps = [...S.employees].sort(newest);
-  $("empList").innerHTML = emps.length ? emps.map((e) => `
+  const pendingAdds = S.approvals.filter((a) => a.type === "employee.add" && a.status === "pending");
+  const pendingHtml = pendingAdds.map((a) => `
+    <div class="list-item">
+      <div>
+        <strong>${esc(a.payload?.data?.name || a.label || "")}</strong>
+        <span class="pill status-pending">Waiting for approval</span>
+        <div class="muted">Not active until the other partner approves</div>
+      </div>
+    </div>`).join("");
+  $("empList").innerHTML = pendingHtml + (emps.length ? emps.map((e) => `
     <div class="list-item">
       <div>
         <strong>${esc(e.name)}</strong>
@@ -1009,10 +1038,11 @@ function renderEmployees() {
         <div class="muted">${esc(e.department)} · ${esc(e.phone)} · ${esc(e.email)} · Joined: ${esc(e.joinDate)}</div>
       </div>
       <div>
+        <button class="btn-qty" data-act="emp-edit" data-id="${esc(e.id)}">Edit</button>
         <button class="btn-qty" data-act="emp-toggle" data-id="${esc(e.id)}">${e.status === "active" ? "Deactivate" : "Activate"}</button>
-        <button class="btn-del" data-act="emp-del" data-id="${esc(e.id)}">Delete</button>
+        ${CAN.exec ? `<button class="btn-del" data-act="emp-del" data-id="${esc(e.id)}">Delete</button>` : ""}
       </div>
-    </div>`).join("") : "No employees yet.";
+    </div>`).join("") : "No employees yet.");
 
   const active = emps.filter((e) => e.status === "active");
   const cur = $("salEmployee").value;
@@ -1173,22 +1203,53 @@ function renderTeam() {
 }
 
 // ---------- forms ----------
+let EMP_EDIT_ID = null;   // set while an existing employee is being edited
+
+function setEditMode(emp) {
+  $("empSubmit").textContent = emp ? "Save Changes" : "Save Employee";
+  $("empCancelEdit").classList.toggle("hidden", !emp);
+  $("empFormTitle").textContent = emp ? `Edit: ${emp.name}` : "New Employee Profile";
+}
+
+$("empCancelEdit").addEventListener("click", () => {
+  EMP_EDIT_ID = null;
+  $("employeeForm").reset();
+  setEditMode(null);
+});
+
 bind("employeeForm", "empMsg", async () => {
   const name = $("empName").value.trim();
   const email = $("empEmail").value.trim();
   if (!name) throw new Error("Please enter the employee's name.");
   if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new Error("Please enter a valid email.");
-  await addDoc(collection(db, "employees"), {
+  const data = {
     name,
     jobTitle: $("empTitle").value.trim(),
     department: $("empDept").value.trim(),
     phone: $("empPhone").value.trim(),
     email,
     joinDate: $("empJoin").value || today(),
-    status: $("empStatus").value,
-    createdBy: USER.uid,
-    createdAt: serverTimestamp()
-  });
+    status: $("empStatus").value
+  };
+
+  if (EMP_EDIT_ID) {
+    const id = EMP_EDIT_ID;
+    // The CEO applies the change directly; everyone else sends it for CEO approval
+    const result = CAN.ceo
+      ? (await updateDoc(doc(db, "employees", id), { ...data, updatedBy: USER.email, updatedAt: serverTimestamp() }),
+         await audit("employee.update", name), "Employee updated.")
+      : await perform("employee.edit", `employee_edit_${id}`, name, { id, data });
+    EMP_EDIT_ID = null;
+    setEditMode(null);
+    return result;
+  }
+
+  if (CAN.exec) {
+    // CEO and co-founder adds need the other partner's approval
+    const id = newId("employees");
+    return perform("employee.add", `employee_add_${id}`, name, { targetId: id, data: { ...data, createdBy: USER.uid } });
+  }
+  await addDoc(collection(db, "employees"), { ...data, createdBy: USER.uid, createdAt: serverTimestamp() });
   await audit("employee.create", name);
   return true;
 });
@@ -1211,11 +1272,12 @@ bind("salaryForm", "salMsg", async () => {
   const ref = doc(db, "salaries", id);
   if ((await getDoc(ref)).exists()) throw new Error("A salary for this employee and month already exists.");
 
-  await setDoc(ref, {
+  const data = {
     employeeId: empId, employeeName: emp?.name || "—", month,
-    base, bonus, deduction, net,
-    status: "pending", createdBy: USER.uid, createdAt: serverTimestamp()
-  });
+    base, bonus, deduction, net, status: "pending", createdBy: USER.uid
+  };
+  if (CAN.exec) return perform("salary.add", `salary_add_${id}`, `${emp?.name || "—"} ${month}`, { id, data });
+  await setDoc(ref, { ...data, createdAt: serverTimestamp() });
   await audit("salary.create", `${emp?.name} ${month}`);
   return true;
 });
@@ -1227,6 +1289,12 @@ bind("inventoryForm", "invMsg", async () => {
   if (!name) throw new Error("Please enter the component name.");
   if (!Number.isInteger(qty) || qty < 0) throw new Error("Stock must be a whole number, 0 or more.");
   if (!Number.isInteger(min) || min < 1) throw new Error("Minimum limit must be at least 1.");
+  if (CAN.exec) {
+    const id = newId("inventory");
+    return perform("inventory.add", `inventory_add_${id}`, name, {
+      targetId: id, data: { name, category: $("invCategory").value, stock: qty, minAlert: min, updatedBy: USER.email, createdBy: USER.uid }
+    });
+  }
   await addDoc(collection(db, "inventory"), {
     name, category: $("invCategory").value, stock: qty, minAlert: min,
     updatedBy: USER.email, createdBy: USER.uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
@@ -1249,7 +1317,7 @@ bind("expenseForm", "expMsg", async () => {
     submittedBy: USER.uid, submittedByName: USER.email,
     createdAt: serverTimestamp()
   });
-  return true;
+  return "Expense submitted. It stays pending until a partner approves.";
 });
 
 bind("taskForm", "taskMsg", async () => {
@@ -1257,6 +1325,12 @@ bind("taskForm", "taskMsg", async () => {
   const assignee = $("taskAssignee").value.trim();
   const deadline = $("taskDeadline").value;
   if (!title || !assignee || !deadline) throw new Error("Please fill in the title, assignee and deadline.");
+  if (CAN.exec) {
+    const id = newId("tasks");
+    return perform("task.add", `task_add_${id}`, title, {
+      targetId: id, data: { title, assignee, deadline, priority: $("taskPriority").value, status: "todo", createdBy: USER.email }
+    });
+  }
   await addDoc(collection(db, "tasks"), {
     title, assignee, deadline,
     priority: $("taskPriority").value,
@@ -1301,27 +1375,52 @@ bind("incomeForm", "incMsg", async () => {
     { targetId: id, data: { source, amount, note: $("incNote").value.trim(), date: today(), createdBy: USER.uid } });
 });
 
-// CEO creates a team account with a Login ID and temporary password
-bind("teamForm", "teamMsg", async () => {
-  if (!CAN.ceo) throw new Error("Only the CEO can create accounts.");
-  const name = $("teamName").value.trim();
-  const loginId = $("teamLoginId").value.trim();
-  const pass = $("teamPass").value;
-  const role = $("teamRole").value;
+// Basic checks shared by the CEO form and the co-founder request
+function checkAccountBasics(name, loginId, role) {
   if (!name) throw new Error("Please enter a full name.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(loginId)) throw new Error("Please enter a valid email address.");
-  if (pass.length < 6) throw new Error("Temporary password must be at least 6 characters.");
   if (!TEAM_ROLES.includes(role)) throw new Error("Invalid role.");
+}
 
-  // Created on the second app instance, so the CEO stays signed in here
+// Creates the login on the second app instance, so the CEO stays signed in here
+async function createTeamAccount(name, loginId, pass, role, approvalId = null) {
+  checkAccountBasics(name, loginId, role);
+  if (pass.length < 6) throw new Error("Temporary password must be at least 6 characters.");
   const cred = await createUserWithEmailAndPassword(adminAuth, toLoginEmail(loginId), pass);
+  try {
+    await setDoc(doc(db, "users", cred.user.uid), {
+      name, loginId, email: toLoginEmail(loginId), role,
+      createdBy: USER.uid, createdAt: serverTimestamp(),
+      ...(approvalId ? { approvalId } : {})
+    });
+  } catch (err) {
+    // Profile not saved: remove the new login so the same ID can be tried again
+    await deleteUser(cred.user).catch(() => {});
+    await signOut(adminAuth).catch(() => {});
+    throw err;
+  }
   await signOut(adminAuth);
-  await setDoc(doc(db, "users", cred.user.uid), {
-    name, loginId, email: toLoginEmail(loginId), role,
-    createdBy: USER.uid, createdAt: serverTimestamp()
-  });
   await audit("user.create", `${loginId} as ${role}`);
-  return true;
+  return cred.user.uid;
+}
+
+// Every account goes through approval. The temporary password is typed by the approver.
+async function requestAccount(name, loginId, role) {
+  checkAccountBasics(name, loginId, role);
+  const key = `account_${loginId.toLowerCase().replace(/[^a-z0-9]/g, "_")}`;
+  return perform("account.create", key, `${name} (${roleLabel(role)}) - ${loginId}`, { name, loginId, role, approvalId: key });
+}
+
+// CEO requests a team account. The co-founder approves it.
+bind("teamForm", "teamMsg", async () => {
+  if (!CAN.ceo) throw new Error("Only the CEO can use this form.");
+  return requestAccount($("teamName").value.trim(), $("teamLoginId").value.trim(), $("teamRole").value);
+});
+
+// Co-founder asks for a team account. The CEO approves it and types the temporary password.
+bind("reqAccForm", "reqAccMsg", async () => {
+  if (!CAN.requestAcc) throw new Error("Your role cannot request accounts.");
+  return requestAccount($("reqName").value.trim(), $("reqLoginId").value.trim(), $("reqRole").value);
 });
 
 // ---------- attendance ----------
@@ -1422,7 +1521,7 @@ function monthStats(records, month, joinDate = null) {
 // People list: CEO sees every approved member; other managers see people who have records this month
 function rosterPeople() {
   const map = new Map();
-  if (CAN.exec) {
+  if (CAN.view) {
     S.users.filter((u) => APP_ROLES.includes(u.role)).forEach((u) =>
       map.set(u.id, { uid: u.id, name: u.name || u.loginId || u.email || "—", role: u.role, joinDate: dhakaFromTs(u.createdAt) }));
   }
@@ -1595,16 +1694,17 @@ function renderAudit() {
 
 // ---------- dialogs & toast (replace browser popups) ----------
 // Resolves to "" when confirmed, the typed text for input mode, or null when cancelled
-function askDialog(message, { input = false, okText = "Confirm", danger = false } = {}) {
+function askDialog(message, { input = false, okText = "Confirm", danger = false, secret = false } = {}) {
   return new Promise((resolve) => {
     const dlg = $("askDlg");
     $("askText").textContent = message;
     $("askInput").value = "";
+    $("askInput").type = secret ? "password" : "text";
     $("askInput").classList.toggle("hidden", !input);
     $("askOk").textContent = okText;
     $("askOk").className = danger ? "btn-danger-sm" : "btn-primary-sm";
-    const done = (val) => { dlg.close(); resolve(val); };
-    $("askOk").onclick = () => done(input ? ($("askInput").value.trim() || null) : "");
+    const done = (val) => { $("askInput").value = ""; dlg.close(); resolve(val); };
+    $("askOk").onclick = () => done(input ? (secret ? ($("askInput").value || null) : ($("askInput").value.trim() || null)) : "");
     $("askCancel").onclick = () => done(null);
     dlg.addEventListener("cancel", (e) => { e.preventDefault(); done(null); }, { once: true });
     // Enter confirms, Escape cancels (the dialog form itself never submits)
@@ -1628,7 +1728,9 @@ const APPROVAL_LIMIT = 50000;   // expenses up to this amount are approved direc
 const APPROVAL_TEXT = {
   "member.add": "Add partner", "investment.add": "Add investment", "income.add": "Add income",
   "salary.pay": "Pay salary", "expense.approve": "Approve expense", "delete": "Delete record",
-  "role.change": "Change partner role"
+  "role.change": "Change partner role", "employee.edit": "Edit employee",
+  "account.create": "Create team account", "employee.add": "Add employee",
+  "inventory.add": "Add inventory item", "task.add": "Add task", "salary.add": "Create salary record"
 };
 const newId = (col) => doc(collection(db, col)).id;
 
@@ -1637,7 +1739,7 @@ async function perform(type, key, label, payload) {
   const existing = S.approvals.find((x) => x.id === key);
   if (existing?.status === "pending") throw new Error("This request is already waiting for your partner.");
   if (existing?.status === "approved") throw new Error("This request was already approved.");
-  const who = { requestedBy: USER.uid, requestedByName: USER.name || USER.email, createdAt: serverTimestamp() };
+  const who = { requestedBy: USER.uid, requestedByName: USER.name || USER.email, requestedByRole: USER.role || "", createdAt: serverTimestamp() };
   if (existing?.status === "rejected") {
     if (existing.requestedBy !== USER.uid) throw new Error("This request was rejected. Ask the partner who sent it to send it again.");
     await updateDoc(doc(db, "approvals", key), { status: "pending", label, payload, ...who });
@@ -1649,7 +1751,7 @@ async function perform(type, key, label, payload) {
 }
 
 // Runs one approved action. Called only after the other partner has approved it.
-async function runAction(type, p) {
+async function runAction(type, p, secret = "") {
   switch (type) {
     case "member.add":
       await setDoc(doc(db, "members", p.targetId), { ...p.data, createdAt: serverTimestamp() });
@@ -1681,6 +1783,30 @@ async function runAction(type, p) {
       await updateDoc(doc(db, "users", p.uid), { role: p.to, roleChangedBy: USER.uid, roleChangedAt: serverTimestamp() });
       await audit("user.role", p.label);
       break;
+    case "employee.edit":
+      await updateDoc(doc(db, "employees", p.id), { ...p.data, updatedBy: USER.email, updatedAt: serverTimestamp() });
+      await audit("employee.update", p.id);
+      break;
+    case "inventory.add":
+      await setDoc(doc(db, "inventory", p.targetId), { ...p.data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      await audit("inventory.create", p.data.name);
+      break;
+    case "task.add":
+      await setDoc(doc(db, "tasks", p.targetId), { ...p.data, createdAt: serverTimestamp() });
+      await audit("task.create", p.data.title);
+      break;
+    case "salary.add":
+      await setDoc(doc(db, "salaries", p.id), { ...p.data, createdAt: serverTimestamp() });
+      await audit("salary.create", `${p.data.employeeName} ${p.data.month}`);
+      break;
+    case "employee.add":
+      await setDoc(doc(db, "employees", p.targetId), { ...p.data, createdAt: serverTimestamp() });
+      await audit("employee.create", p.data.name);
+      break;
+    case "account.create":
+      // The temporary password is typed by the CEO at approval time and is never stored
+      await createTeamAccount(p.name, p.loginId, secret, p.role, p.approvalId);
+      break;
     case "delete":
       if (p.col === "salaries" && p.wasPaid) await deleteDoc(doc(db, "expenses", `payroll_${p.id}`));
       await deleteDoc(doc(db, p.col, p.id));
@@ -1691,34 +1817,40 @@ async function runAction(type, p) {
   }
 }
 
-// Both partners see every request. The other partner decides.
+// Who may decide a request: employee edits = CEO only; partner requests = the other partner
+const canDecide = (a) => (a.type === "employee.edit" ? CAN.ceo : CAN.exec);
+
+// Partners see every request; other staff see only their own requests
 function startApprovals() {
-  if (!CAN.exec || approvalsUnsub) return;
-  approvalsUnsub = onSnapshot(collection(db, "approvals"),
-    (snap) => { S.approvals = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderApprovals(); },
+  if (!CAN.people || approvalsUnsub) return;
+  const base = collection(db, "approvals");
+  const q = CAN.exec ? base : query(base, where("requestedBy", "==", USER.uid));
+  approvalsUnsub = onSnapshot(q,
+    (snap) => { S.approvals = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderApprovals(); renderEmployees(); },
     (err) => console.error("approvals", err.code));
 }
 
 function renderApprovals() {
-  if (!CAN.exec) return;
+  if (!CAN.people) return;
   const rows = [...S.approvals].sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
   $("approvalList").innerHTML = rows.length ? rows.map((a) => {
     const st = a.status || "pending";
-    const cls = st === "approved" ? "status-done" : st === "rejected" ? "status-rejected" : "status-pending";
+    const cls = st === "approved" || st === "done" ? "status-done" : st === "rejected" ? "status-rejected" : "status-pending";
     const mine = a.requestedBy === USER.uid;
     let actions = "";
     if (st === "pending") {
-      actions = mine
-        ? '<span class="muted">Waiting for your partner</span>'
-        : `<button class="btn-approve" data-act="approval-ok" data-id="${esc(a.id)}">Approve</button>
+      if (mine) actions = '<span class="muted">Waiting for approval</span>';
+      else if (a.firstApprovedBy === USER.uid) actions = '<span class="muted">Waiting for the other partner</span>';
+      else if (canDecide(a)) actions = `<button class="btn-approve" data-act="approval-ok" data-id="${esc(a.id)}">Approve</button>
            <button class="btn-reject" data-act="approval-no" data-id="${esc(a.id)}">Reject</button>`;
+      else actions = '<span class="muted">Waiting for the CEO</span>';
     }
     return `
     <div class="list-item">
       <div style="flex:1;min-width:200px;">
         <strong>${esc(APPROVAL_TEXT[a.type] || a.type)}</strong>
         <span class="pill ${cls}">${esc(st)}</span>
-        <div class="muted">${esc(a.label || "")} · requested by ${esc(a.requestedByName || "—")}${mine ? " (you)" : ""} · ${esc(fmtTime(a.createdAt))}${a.rejectReason ? " · Reason: " + esc(a.rejectReason) : ""}</div>
+        <div class="muted">${esc(a.label || "")} · requested by ${esc(a.requestedByName || "—")}${mine ? " (you)" : ""} · ${esc(fmtTime(a.createdAt))}${a.firstApprovedBy ? " · 1 of 2 partners approved" : ""}${a.rejectReason ? " · Reason: " + esc(a.rejectReason) : ""}</div>
       </div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${actions}</div>
     </div>`;
@@ -1734,7 +1866,30 @@ document.addEventListener("click", async (e) => {
     switch (act) {
       case "emp-toggle": {
         const emp = S.employees.find((x) => x.id === id);
-        await updateDoc(doc(db, "employees", id), { status: emp.status === "active" ? "inactive" : "active" });
+        if (!emp) return;
+        const next = emp.status === "active" ? "inactive" : "active";
+        if (CAN.ceo) {
+          await updateDoc(doc(db, "employees", id), { status: next, updatedBy: USER.email, updatedAt: serverTimestamp() });
+          await audit("employee.update", `${emp.name} status ${next}`);
+          notify(`${emp.name} is now ${next}.`);
+        } else {
+          notify(await perform("employee.edit", `employee_edit_${id}`, `${emp.name}: status → ${next}`, { id, data: { status: next } }));
+        }
+        break;
+      }
+      case "emp-edit": {
+        const emp = S.employees.find((x) => x.id === id);
+        if (!emp) return;
+        EMP_EDIT_ID = id;
+        $("empName").value = emp.name || "";
+        $("empTitle").value = emp.jobTitle || "";
+        $("empDept").value = emp.department || "";
+        $("empPhone").value = emp.phone || "";
+        $("empEmail").value = emp.email || "";
+        $("empJoin").value = emp.joinDate || "";
+        $("empStatus").value = emp.status || "active";
+        setEditMode(emp);
+        $("employeeForm").scrollIntoView({ behavior: "smooth", block: "start" });
         break;
       }
       case "emp-del": {
@@ -1788,6 +1943,7 @@ document.addEventListener("click", async (e) => {
       }
       case "inv-del": {
         if ((await askDialog("Delete this component?", { okText: "Delete", danger: true })) === null) return;
+        if (CAN.exec) { notify(await perform("delete", `delete_inventory_${id}`, "Inventory item", { col: "inventory", id })); break; }
         await deleteDoc(doc(db, "inventory", id));
         await audit("inventory.delete", id);
         break;
@@ -1800,6 +1956,7 @@ document.addEventListener("click", async (e) => {
       }
       case "task-del": {
         if ((await askDialog("Delete this task?", { okText: "Delete", danger: true })) === null) return;
+        if (CAN.exec) { notify(await perform("delete", `delete_tasks_${id}`, "Task", { col: "tasks", id })); break; }
         await deleteDoc(doc(db, "tasks", id));
         break;
       }
@@ -1838,15 +1995,34 @@ document.addEventListener("click", async (e) => {
       case "approval-ok": {
         const req = S.approvals.find((x) => x.id === id);
         if (!req || req.status !== "pending") return;
-        if (req.requestedBy === USER.uid) throw new Error("You cannot approve your own request. Your partner must approve it.");
+        if (req.requestedBy === USER.uid) throw new Error("You cannot approve your own request.");
+        if (!canDecide(req)) throw new Error("This request needs a different approver.");
+        if (req.firstApprovedBy === USER.uid) throw new Error("You already gave the first approval. The other partner must approve.");
+        // Account requests from management, admin, HR or staff need BOTH partners. First approval is saved here.
+        const reqRole = req.requestedByRole || S.users.find((u) => u.id === req.requestedBy)?.role || "";
+        const needsBoth = req.type === "account.create" && !["ceo", "co_founder"].includes(reqRole);
+        if (needsBoth && !req.firstApprovedBy) {
+          await updateDoc(doc(db, "approvals", id), { firstApprovedBy: USER.uid, firstApprovedAt: serverTimestamp() });
+          notify("First approval saved. The other partner must approve too.");
+          break;
+        }
+        let secret = "";
+        if (req.type === "account.create") {
+          // The CEO sets the temporary password now. It is used once and never saved to the request.
+          secret = await askDialog(`Temporary password for ${req.payload.name} (${req.payload.loginId}). Minimum 6 characters.`,
+            { input: true, secret: true, okText: "Create account" });
+          if (!secret) return;
+          if (secret.length < 6) throw new Error("Temporary password must be at least 6 characters.");
+        }
         await updateDoc(doc(db, "approvals", id), { status: "approved", decidedBy: USER.uid, decidedAt: serverTimestamp() });
         try {
-          await runAction(req.type, req.payload);
+          await runAction(req.type, req.payload, secret);
         } catch (err) {
           // The action failed: put the request back to pending so it can be approved again
           await updateDoc(doc(db, "approvals", id), { status: "pending", decidedAt: serverTimestamp() }).catch(() => {});
           throw err;
         }
+        await updateDoc(doc(db, "approvals", id), { status: "done", decidedAt: serverTimestamp() });
         notify("Approved and applied.");
         break;
       }
@@ -1854,6 +2030,7 @@ document.addEventListener("click", async (e) => {
         const req = S.approvals.find((x) => x.id === id);
         if (!req || req.status !== "pending") return;
         if (req.requestedBy === USER.uid) throw new Error("You cannot reject your own request.");
+        if (!canDecide(req)) throw new Error("This request needs a different approver.");
         const reason = await askDialog("Reason for rejecting this request:", { input: true, okText: "Reject", danger: true });
         if (!reason) return;
         await updateDoc(doc(db, "approvals", id), { status: "rejected", rejectReason: reason.slice(0, 200), decidedBy: USER.uid, decidedAt: serverTimestamp() });
