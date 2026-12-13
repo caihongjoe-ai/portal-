@@ -2,7 +2,7 @@ rules_version = '2';
 
 // Roles live in users/{uid} -> { role, name, email, loginId }
 // Roles: ceo | co_founder | management | admin | employee | pending | disabled
-// New sign-ups are created as "pending" and cannot read or write business data until the CEO sets a role.
+// The CEO and the co-founder are 50/50 partners. Anything sensitive needs the OTHER partner's approval.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -18,12 +18,8 @@ service cloud.firestore {
       return signedIn() && myRole() in list;
     }
 
-    function isCEO() {
-      return roleIs(['ceo']);
-    }
-
-    // CEO and co-founder: full finance control, approvals, salaries
-    function isExec() {
+    // The two 50/50 owners
+    function isPartner() {
       return roleIs(['ceo', 'co_founder']);
     }
 
@@ -42,46 +38,124 @@ service cloud.firestore {
       return roleIs(['ceo', 'co_founder', 'management', 'admin', 'employee']);
     }
 
-    // Users: sign-up creates only a "pending" profile for yourself; only the CEO assigns roles
+    // Can view attendance for everyone
+    function isViewer() {
+      return roleIs(['ceo', 'co_founder', 'management', 'admin']);
+    }
+
+    // True only when the request with this id exists and a partner has approved it.
+    // Approval ids are built from the action, e.g. "member_add_<id>" or "delete_employees_<id>".
+    function approved(key) {
+      return get(/databases/$(database)/documents/approvals/$(key)).data.status == 'approved';
+    }
+
+    // Users: sign-up creates only a "pending" profile for yourself.
+    // CEO sets ordinary team roles. Partner roles (ceo, co_founder) change only with the other partner's approval.
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isCEO());
-      allow create: if (request.auth.uid == uid && request.resource.data.role == 'pending') || isCEO();
-      allow update, delete: if isCEO();
+      allow read: if signedIn() && (request.auth.uid == uid || isPartner());
+      allow create: if (request.auth.uid == uid && request.resource.data.role == 'pending')
+        || (roleIs(['ceo']) && !(request.resource.data.role in ['ceo', 'co_founder']));
+      allow update: if (
+          roleIs(['ceo'])
+          && !(resource.data.role in ['ceo', 'co_founder'])
+          && !(request.resource.data.role in ['ceo', 'co_founder'])
+        ) || (
+          isPartner()
+          && approved('role_' + uid)
+          && get(/databases/$(database)/documents/approvals/$('role_' + uid)).data.payload.from == resource.data.role
+          && get(/databases/$(database)/documents/approvals/$('role_' + uid)).data.payload.to == request.resource.data.role
+          && get(/databases/$(database)/documents/approvals/$('role_' + uid)).data.requestedBy != request.auth.uid
+        );
+      allow delete: if roleIs(['ceo']) && !(resource.data.role in ['ceo', 'co_founder']);
     }
 
+    // Employee profiles: partners add and edit; deleting needs approval
     match /employees/{id} {
-      allow read: if isExec() || roleIs(['management']);
-      allow write: if isExec();
+      allow read: if isPartner() || roleIs(['management']);
+      allow create, update: if isPartner();
+      allow delete: if isPartner() && approved('delete_employees_' + id);
     }
 
+    // Salary: partners draft; paying or deleting needs approval
     match /salaries/{id} {
-      allow read, write: if isExec();
+      allow read, create: if isPartner();
+      allow update: if isPartner() && resource.data.status != 'paid'
+        && approved('salary_pay_' + id) && request.resource.data.status == 'paid';
+      allow delete: if isPartner() && approved('delete_salaries_' + id);
     }
 
+    // Partners, investments and income: creating needs approval, nothing is edited, deleting needs approval
     match /members/{id} {
       allow read: if isFinanceView();
-      allow write: if isExec();
+      allow create: if isPartner() && approved('member_add_' + id);
+      allow update: if false;
+      allow delete: if isPartner() && approved('delete_members_' + id);
     }
 
     match /investments/{id} {
       allow read: if isFinanceView();
-      allow write: if isExec();
+      allow create: if isPartner() && approved('investment_add_' + id);
+      allow update: if false;
+      allow delete: if isPartner() && approved('delete_investments_' + id);
     }
 
     match /incomes/{id} {
       allow read: if isFinanceView();
-      allow write: if isExec();
+      allow create: if isPartner() && approved('income_add_' + id);
+      allow update: if false;
+      allow delete: if isPartner() && approved('delete_incomes_' + id);
     }
 
-    // Any staff can submit an expense as pending; only exec can approve, reject or delete
+    // Any staff can submit an expense as pending.
+    // Partners approve or reject small expenses directly. Large approvals and all deletes need approval.
     match /expenses/{id} {
       allow read: if isStaff();
-      allow create: if isExec() || (
+      allow create: if isPartner() || (
         isStaff()
         && request.resource.data.status == 'pending'
         && request.resource.data.submittedBy == request.auth.uid
       );
-      allow update, delete: if isExec();
+      // Reject: any partner. Approve: small expense submitted by someone else, or any expense the other partner approved.
+      allow update: if isPartner() && (
+        request.resource.data.status == 'rejected'
+        || (resource.data.amount <= 50000 && resource.data.submittedBy != request.auth.uid)
+        || approved('expense_approve_' + id)
+      );
+      allow delete: if isPartner() && (
+        approved('delete_expenses_' + id)
+        || (resource.data.category == 'salary' && approved('delete_salaries_' + resource.data.salaryId))
+      );
+    }
+
+    // Approval requests: both partners see all. The OTHER partner decides.
+    // A rejected request can be sent again by the person who made it.
+    match /approvals/{id} {
+      allow read: if isPartner();
+      allow create: if isPartner()
+        && request.resource.data.requestedBy == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if isPartner() && (
+        (
+          resource.data.status == 'pending'
+          && resource.data.requestedBy != request.auth.uid
+          && request.resource.data.status in ['approved', 'rejected']
+          && request.resource.data.decidedBy == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedAt', 'rejectReason'])
+        ) || (
+          resource.data.status == 'rejected'
+          && resource.data.requestedBy == request.auth.uid
+          && request.resource.data.requestedBy == request.auth.uid
+          && request.resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'createdAt', 'requestedByName', 'label', 'payload'])
+        ) || (
+          // The approver can take back their own approval if the action failed, so it can be retried
+          resource.data.status == 'approved'
+          && resource.data.decidedBy == request.auth.uid
+          && request.resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
+        )
+      );
+      allow delete: if false;
     }
 
     match /tasks/{id} {
@@ -98,18 +172,14 @@ service cloud.firestore {
       allow write: if isStock();
     }
 
-    // Audit log: CEO reads; staff can add entries about themselves; nobody can edit or delete
+    // Audit log: both partners read; staff add entries about themselves; nobody edits or deletes
     match /auditLogs/{id} {
-      allow read: if isCEO();
+      allow read: if isPartner();
       allow create: if isStaff() && request.resource.data.uid == request.auth.uid;
       allow update, delete: if false;
     }
 
     // ---------- Attendance ----------
-    function isViewer() {
-      return roleIs(['ceo', 'co_founder', 'management', 'admin']);
-    }
-
     // Day number (YYYYMMDD) for a timestamp; check-ins use Dhaka time (UTC+6)
     function dayKeyOf(ts) {
       return ts.year() * 10000 + ts.month() * 100 + ts.day();
@@ -154,6 +224,7 @@ service cloud.firestore {
         && request.resource.data.date <= ymd(request.time + duration.value(6, 'h'))
         && request.resource.data.date >= ymd(request.time + duration.value(6, 'h') - duration.value(7, 'd'));
       allow update: if roleIs(['ceo', 'co_founder', 'admin'])
+        && resource.data.uid != request.auth.uid
         && request.resource.data.approvedBy == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvedBy', 'approvedAt']);
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
