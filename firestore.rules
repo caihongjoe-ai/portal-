@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Roles live in users/{uid} -> { role, name, email, loginId }
-// Roles: ceo | co_founder | management | admin | hr | accountant | engineer | tech_lead | technician | qa | sales | intern | employee | pending | disabled
+// CEO and co-founder remain the only partner roles; team roles are validated below.
 // The CEO and the co-founder are 50/50 partners. Anything sensitive needs the OTHER partner's approval.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -18,6 +18,16 @@ service cloud.firestore {
       return signedIn() && myRole() in list;
     }
 
+    function isTeamRole(role) {
+      return role in [
+        'management', 'operations_manager', 'admin', 'hr', 'accountant',
+        'engineer', 'hardware_engineer', 'firmware_engineer', 'tech_lead',
+        'technician', 'qa', 'quality_inspector', 'production_supervisor',
+        'procurement_officer', 'warehouse_officer', 'project_manager',
+        'sales', 'customer_support', 'logistics_coordinator', 'intern', 'employee'
+      ];
+    }
+
     // The two 50/50 owners
     function isPartner() {
       return roleIs(['ceo', 'co_founder']);
@@ -25,7 +35,7 @@ service cloud.firestore {
 
     // Can change inventory and create tasks
     function isStock() {
-      return roleIs(['ceo', 'co_founder', 'admin', 'technician', 'tech_lead']);
+      return roleIs(['ceo', 'co_founder', 'admin', 'technician', 'tech_lead', 'operations_manager', 'production_supervisor', 'warehouse_officer', 'project_manager']);
     }
 
     // Can view partner, investment and income data
@@ -35,7 +45,96 @@ service cloud.firestore {
 
     // Any approved team member
     function isStaff() {
-      return roleIs(['ceo', 'co_founder', 'management', 'admin', 'hr', 'accountant', 'engineer', 'tech_lead', 'technician', 'qa', 'sales', 'intern', 'employee']);
+      return roleIs([
+        'ceo', 'co_founder', 'management', 'operations_manager', 'admin', 'hr',
+        'accountant', 'engineer', 'hardware_engineer', 'firmware_engineer',
+        'tech_lead', 'technician', 'qa', 'quality_inspector',
+        'production_supervisor', 'procurement_officer', 'warehouse_officer',
+        'project_manager', 'sales', 'customer_support', 'logistics_coordinator',
+        'intern', 'employee'
+      ]);
+    }
+
+    function isActiveChatUser(uid) {
+      let userPath = /databases/$(database)/documents/users/$(uid);
+      return exists(userPath)
+        && (isTeamRole(get(userPath).data.role) || get(userPath).data.role in ['ceo', 'co_founder']);
+    }
+
+    function chatProfileMatchesUser(uid) {
+      let userPath = /databases/$(database)/documents/users/$(uid);
+      return exists(userPath)
+        && request.resource.data.uid == uid
+        && request.resource.data.name == get(userPath).data.name
+        && request.resource.data.role == get(userPath).data.role
+        && isActiveChatUser(uid)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'role', 'updatedAt']);
+    }
+
+    function validChatMembers(members) {
+      return members is list
+        && members.size() == 2
+        && members[0] is string
+        && members[1] is string
+        && members[0] != members[1]
+        && request.auth.uid in members
+        && isActiveChatUser(members[0])
+        && isActiveChatUser(members[1]);
+    }
+
+    function isChatParticipant(chatId) {
+      return isStaff()
+        && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+    }
+
+    function voiceNoteMatches(chatId, voiceNoteId, messageId, senderId, durationSeconds) {
+      let voicePath = /databases/$(database)/documents/chats/$(chatId)/voiceNotes/$(voiceNoteId);
+      return existsAfter(voicePath)
+        && getAfter(voicePath).data.senderId == senderId
+        && getAfter(voicePath).data.messageId == messageId
+        && getAfter(voicePath).data.duration == durationSeconds
+        && getAfter(voicePath).data.createdAt == request.time;
+    }
+
+    function latestChatMessageMatches(chatId) {
+      let messagePath = /databases/$(database)/documents/chats/$(chatId)/messages/$(request.resource.data.lastMessageId);
+      return existsAfter(messagePath)
+        && getAfter(messagePath).data.senderId == request.auth.uid
+        && getAfter(messagePath).data.createdAt == request.time
+        && (
+          getAfter(messagePath).data.get('text', '') == request.resource.data.lastMessage
+          || (
+            getAfter(messagePath).data.get('voiceNoteId', '') is string
+            && request.resource.data.lastMessage == 'Voice message'
+            && voiceNoteMatches(
+              chatId,
+              getAfter(messagePath).data.get('voiceNoteId', ''),
+              request.resource.data.lastMessageId,
+              request.auth.uid,
+              getAfter(messagePath).data.get('duration', 0)
+            )
+          )
+        );
+    }
+
+    function validOwnReadAtUpdate() {
+      let oldReadAt = resource.data.get('readAtByUid', {});
+      let newReadAt = request.resource.data.get('readAtByUid', {});
+      return newReadAt is map
+        && newReadAt.diff(oldReadAt).affectedKeys().hasOnly([request.auth.uid])
+        && newReadAt.get(request.auth.uid, null) == request.time;
+    }
+
+    function validOwnHiddenAtUpdate() {
+      let oldHiddenAt = resource.data.get('hiddenAtByUid', {});
+      let newHiddenAt = request.resource.data.get('hiddenAtByUid', {});
+      return newHiddenAt is map
+        && newHiddenAt.diff(oldHiddenAt).affectedKeys().hasOnly([request.auth.uid])
+        && (
+          newHiddenAt.get(request.auth.uid, null) == request.time
+          || newHiddenAt.get(request.auth.uid, null) == null
+        );
     }
 
     // Can see the employee list and add employees (HR, admin, management, and the partners)
@@ -45,32 +144,127 @@ service cloud.firestore {
 
     // Can view attendance for everyone
     function isViewer() {
-      return roleIs(['ceo', 'co_founder', 'management', 'admin', 'tech_lead']);
+      return roleIs(['ceo', 'co_founder', 'management', 'admin', 'tech_lead', 'operations_manager', 'production_supervisor']);
     }
 
-    // True only when the request with this id exists and a partner has approved it.
-    // Approval ids are built from the action, e.g. "member_add_<id>" or "delete_employees_<id>".
-    function approved(key) {
-      return get(/databases/$(database)/documents/approvals/$(key)).data.status == 'approved';
+    function isProcurementManager() {
+      return roleIs(['ceo', 'co_founder', 'operations_manager', 'procurement_officer', 'warehouse_officer']);
+    }
+
+    function isProductionManager() {
+      return roleIs(['ceo', 'co_founder', 'operations_manager', 'production_supervisor', 'project_manager']);
+    }
+
+    function isProductionWorker() {
+      return roleIs(['ceo', 'co_founder', 'operations_manager', 'production_supervisor', 'engineer', 'hardware_engineer', 'firmware_engineer', 'tech_lead', 'technician']);
+    }
+
+    function canViewProduction() {
+      return roleIs(['ceo', 'co_founder', 'operations_manager', 'production_supervisor', 'project_manager', 'engineer', 'hardware_engineer', 'firmware_engineer', 'tech_lead', 'technician', 'qa', 'quality_inspector']);
+    }
+
+    function canInspectQuality() {
+      return roleIs(['ceo', 'co_founder', 'qa', 'quality_inspector']);
+    }
+
+    function canViewQuality() {
+      return roleIs(['ceo', 'co_founder', 'operations_manager', 'production_supervisor', 'qa', 'quality_inspector', 'tech_lead']);
+    }
+
+    function isSales() {
+      return roleIs(['ceo', 'co_founder', 'sales']);
+    }
+
+    function canViewSales() {
+      return roleIs(['ceo', 'co_founder', 'management', 'operations_manager', 'warehouse_officer', 'sales', 'logistics_coordinator']);
+    }
+
+    function isSupport() {
+      return roleIs(['ceo', 'co_founder', 'sales', 'customer_support']);
+    }
+
+    function canViewLogistics() {
+      return roleIs(['ceo', 'co_founder', 'operations_manager', 'warehouse_officer', 'sales', 'logistics_coordinator']);
+    }
+
+    function isLogisticsManager() {
+      return roleIs(['ceo', 'co_founder', 'operations_manager', 'warehouse_officer', 'logistics_coordinator']);
+    }
+
+    // Read a typed approval. Action rules additionally bind its payload to the target record.
+    function approvalData(key) {
+      return get(/databases/$(database)/documents/approvals/$(key)).data;
+    }
+
+    function expenseExists(id) {
+      return exists(/databases/$(database)/documents/expenses/$(id));
+    }
+
+    function approvedType(key, expectedType) {
+      return exists(/databases/$(database)/documents/approvals/$(key))
+        && approvalData(key).status == 'approved'
+        && approvalData(key).type == expectedType
+        && approvalData(key).decidedBy == request.auth.uid
+        && approvalData(key).requestedBy != request.auth.uid;
+    }
+
+    function approvedTarget(key, expectedType, targetId) {
+      return approvedType(key, expectedType)
+        && approvalData(key).payload.targetId == targetId;
+    }
+
+    function approvedRecord(key, expectedType, recordId) {
+      return approvedType(key, expectedType)
+        && approvalData(key).payload.id == recordId;
+    }
+
+    function approvedDelete(collectionName, recordId) {
+      let key = 'delete_' + collectionName + '_' + recordId;
+      return approvedType(key, 'delete')
+        && approvalData(key).payload.col == collectionName
+        && approvalData(key).payload.id == recordId;
+    }
+
+    function roleChangeApproved(key, uid, fromRole, toRole) {
+      return approvedType(key, 'role.change')
+        && approvalData(key).payload.uid == uid
+        && approvalData(key).payload.from == fromRole
+        && approvalData(key).payload.to == toRole;
     }
 
     // Users: no public sign-up. Team accounts come from an approved request (one partner approves). Partner roles (ceo, co_founder) change only with the other partner's approval.
     match /users/{uid} {
-      // Partners and viewers (management, admin) see the team list; roles and names only, no pay data
+      // Partners and attendance viewers see team identities and roles, not pay data.
       allow read: if signedIn() && (request.auth.uid == uid || isViewer());
       // No public sign-up. Accounts are created only from an approved "account.create" request.
       // Create Account form: a person may create only their own "pending" profile. The CEO then sets the role.
       allow create: if (request.auth.uid == uid
           && request.resource.data.role == 'pending'
           && request.resource.data.keys().hasOnly(['name', 'email', 'loginId', 'role', 'requestedRole', 'createdAt'])
-          && request.resource.data.requestedRole in ['management', 'admin', 'hr', 'accountant', 'engineer', 'tech_lead', 'technician', 'qa', 'sales', 'intern', 'employee'])
+          && isTeamRole(request.resource.data.requestedRole)
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.email is string
+          && request.resource.data.email.size() <= 254
+          && request.resource.data.loginId == request.resource.data.email
+          && request.resource.data.createdAt == request.time)
         || (isPartner()
-        && request.resource.data.role in ['management', 'admin', 'hr', 'accountant', 'engineer', 'tech_lead', 'technician', 'qa', 'sales', 'intern', 'employee']
+        && isTeamRole(request.resource.data.role)
         && request.resource.data.approvalId is string
-        && approved(request.resource.data.approvalId)
-        && get(/databases/$(database)/documents/approvals/$(request.resource.data.approvalId)).data.type == 'account.create'
-        && get(/databases/$(database)/documents/approvals/$(request.resource.data.approvalId)).data.payload.loginId == request.resource.data.loginId
-        && get(/databases/$(database)/documents/approvals/$(request.resource.data.approvalId)).data.payload.role == request.resource.data.role);
+        && approvedType(request.resource.data.approvalId, 'account.create')
+        && approvalData(request.resource.data.approvalId).payload.name == request.resource.data.name
+        && approvalData(request.resource.data.approvalId).payload.loginId == request.resource.data.loginId
+        && approvalData(request.resource.data.approvalId).payload.role == request.resource.data.role
+        && request.resource.data.email == request.resource.data.loginId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.loginId is string
+        && request.resource.data.loginId.size() <= 254
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['name', 'email', 'loginId', 'role', 'createdBy', 'createdAt', 'approvalId']));
       allow update: if (
           // Anyone can change their own name (role and login ID stay as they are)
           request.auth.uid == uid
@@ -81,17 +275,24 @@ service cloud.firestore {
           roleIs(['ceo'])
           && !(resource.data.role in ['ceo', 'co_founder'])
           && !(request.resource.data.role in ['ceo', 'co_founder'])
+          && (isTeamRole(request.resource.data.role) || request.resource.data.role == 'disabled')
+          && request.resource.data.roleChangedBy == request.auth.uid
+          && request.resource.data.roleChangedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'roleChangedBy', 'roleChangedAt'])
         ) || (
           isPartner()
-          && approved('role_' + uid)
-          && get(/databases/$(database)/documents/approvals/$('role_' + uid)).data.payload.from == resource.data.role
-          && get(/databases/$(database)/documents/approvals/$('role_' + uid)).data.payload.to == request.resource.data.role
-          && get(/databases/$(database)/documents/approvals/$('role_' + uid)).data.requestedBy != request.auth.uid
+          && request.resource.data.roleChangedBy == request.auth.uid
+          && request.resource.data.roleChangedAt == request.time
+          && (isTeamRole(request.resource.data.role) || request.resource.data.role in ['ceo', 'co_founder', 'disabled'])
+          && roleChangeApproved('role_' + uid, uid, resource.data.role, request.resource.data.role)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'roleChangedBy', 'roleChangedAt'])
         ) || (
           // CEO or co-founder decides a sign-up: pending -> requested role, or disabled to reject
           isPartner()
           && resource.data.role == 'pending'
-          && request.resource.data.role in ['management', 'admin', 'hr', 'accountant', 'engineer', 'tech_lead', 'technician', 'qa', 'sales', 'intern', 'employee', 'disabled']
+          && (isTeamRole(request.resource.data.role) || request.resource.data.role == 'disabled')
+          && request.resource.data.roleChangedBy == request.auth.uid
+          && request.resource.data.roleChangedAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'roleChangedBy', 'roleChangedAt'])
         ) || (
           // CEO sets the contact email of the co-founder (no login or role change)
@@ -99,6 +300,7 @@ service cloud.firestore {
           && resource.data.role == 'co_founder'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contactEmail', 'updatedAt'])
           && request.resource.data.contactEmail is string
+          && request.resource.data.contactEmail.size() <= 254
         );
       // CEO removes ordinary team profiles; anyone may delete their own profile unless they are a partner
       allow delete: if (roleIs(['ceo']) || request.auth.uid == uid) && !(resource.data.role in ['ceo', 'co_founder']);
@@ -108,40 +310,129 @@ service cloud.firestore {
     // (non-CEO edits are sent for CEO approval and the CEO applies them). Delete needs partner approval.
     match /employees/{id} {
       allow read: if isPeople();
-      allow create: if (isPeople() && !isPartner()) || (isPartner() && approved('employee_add_' + id));
-      allow update: if roleIs(['ceo']);
-      allow delete: if isPartner() && approved('delete_employees_' + id);
+      allow create: if (
+          (isPeople() && !isPartner()
+            && request.resource.data.createdBy == request.auth.uid
+            && request.resource.data.createdAt == request.time)
+          || (isPartner()
+            && approvedTarget('employee_add_' + id, 'employee.add', id)
+            && request.resource.data.createdBy == approvalData('employee_add_' + id).payload.data.createdBy
+            && request.resource.data.name == approvalData('employee_add_' + id).payload.data.name
+            && request.resource.data.jobTitle == approvalData('employee_add_' + id).payload.data.jobTitle
+            && request.resource.data.department == approvalData('employee_add_' + id).payload.data.department
+            && request.resource.data.phone == approvalData('employee_add_' + id).payload.data.phone
+            && request.resource.data.email == approvalData('employee_add_' + id).payload.data.email
+            && request.resource.data.joinDate == approvalData('employee_add_' + id).payload.data.joinDate
+            && request.resource.data.status == approvalData('employee_add_' + id).payload.data.status
+            && request.resource.data.createdAt == request.time)
+        )
+        && request.resource.data.keys().hasOnly([
+          'name', 'jobTitle', 'department', 'phone', 'email', 'joinDate',
+          'status', 'createdBy', 'createdAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.status in ['active', 'inactive'];
+      allow update: if roleIs(['ceo'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'email', 'jobTitle', 'department', 'phone', 'joinDate',
+          'status', 'updatedBy', 'updatedAt'
+        ])
+        && request.resource.data.updatedBy == request.auth.token.email
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.status in ['active', 'inactive'];
+      allow delete: if isPartner() && approvedDelete('employees', id);
     }
 
     // Salary: partners draft; paying or deleting needs approval
     match /salaries/{id} {
       allow read: if isPartner();
-      allow create: if isPartner() && approved('salary_add_' + id);
-      allow update: if isPartner() && resource.data.status != 'paid'
-        && approved('salary_pay_' + id) && request.resource.data.status == 'paid';
-      allow delete: if isPartner() && approved('delete_salaries_' + id);
+      allow create: if isPartner() && approvedRecord('salary_add_' + id, 'salary.add', id)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdBy == approvalData('salary_add_' + id).requestedBy
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.employeeId == approvalData('salary_add_' + id).payload.data.employeeId
+        && request.resource.data.employeeName == approvalData('salary_add_' + id).payload.data.employeeName
+        && request.resource.data.month == approvalData('salary_add_' + id).payload.data.month
+        && request.resource.data.base == approvalData('salary_add_' + id).payload.data.base
+        && request.resource.data.bonus == approvalData('salary_add_' + id).payload.data.bonus
+        && request.resource.data.deduction == approvalData('salary_add_' + id).payload.data.deduction
+        && request.resource.data.net == approvalData('salary_add_' + id).payload.data.net
+        && request.resource.data.net is number
+        && request.resource.data.net >= 0
+        && request.resource.data.month.matches('^[0-9]{4}-[0-9]{2}$')
+        && id == request.resource.data.employeeId + '_' + request.resource.data.month
+        && request.resource.data.base is number && request.resource.data.base >= 0
+        && request.resource.data.bonus is number && request.resource.data.bonus >= 0
+        && request.resource.data.deduction is number
+        && request.resource.data.deduction >= 0
+        && request.resource.data.net == request.resource.data.base + request.resource.data.bonus - request.resource.data.deduction
+        && request.resource.data.keys().hasOnly([
+          'employeeId', 'employeeName', 'month', 'base', 'bonus', 'deduction',
+          'net', 'status', 'createdBy', 'createdAt'
+        ]);
+      allow update: if isPartner()
+        && resource.data.status == 'pending'
+        && approvedRecord('salary_pay_' + id, 'salary.pay', id)
+        && approvalData('salary_pay_' + id).payload.month == resource.data.month
+        && approvalData('salary_pay_' + id).payload.net == resource.data.net
+        && request.resource.data.status == 'paid'
+        && request.resource.data.paidAt == request.time
+        && request.resource.data.paidBy == request.auth.token.email
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paidAt', 'paidBy']);
+      allow delete: if isPartner() && approvedDelete('salaries', id)
+        && (resource.data.status != 'paid'
+          || !expenseExists('payroll_' + id));
     }
 
     // Partners, investments and income: creating needs approval, nothing is edited, deleting needs approval
     match /members/{id} {
       allow read: if isFinanceView();
-      allow create: if isPartner() && approved('member_add_' + id);
+      allow create: if isPartner() && approvedTarget('member_add_' + id, 'member.add', id)
+        && request.resource.data.createdBy == approvalData('member_add_' + id).payload.data.createdBy
+        && request.resource.data.name == approvalData('member_add_' + id).payload.data.name
+        && request.resource.data.role == approvalData('member_add_' + id).payload.data.role
+        && request.resource.data.sharePct == approvalData('member_add_' + id).payload.data.sharePct
+        && request.resource.data.initialInvestment == approvalData('member_add_' + id).payload.data.initialInvestment
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.sharePct is number
+        && request.resource.data.sharePct >= 0 && request.resource.data.sharePct <= 100
+        && request.resource.data.initialInvestment is number
+        && request.resource.data.initialInvestment >= 0
+        && request.resource.data.keys().hasOnly(['name', 'role', 'sharePct', 'initialInvestment', 'createdBy', 'createdAt']);
       allow update: if false;
-      allow delete: if isPartner() && approved('delete_members_' + id);
+      allow delete: if isPartner() && approvedDelete('members', id);
     }
 
     match /investments/{id} {
       allow read: if isFinanceView();
-      allow create: if isPartner() && approved('investment_add_' + id);
+      allow create: if isPartner() && approvedTarget('investment_add_' + id, 'investment.add', id)
+        && request.resource.data.createdBy == approvalData('investment_add_' + id).payload.data.createdBy
+        && request.resource.data.memberId == approvalData('investment_add_' + id).payload.data.memberId
+        && request.resource.data.memberName == approvalData('investment_add_' + id).payload.data.memberName
+        && request.resource.data.amount == approvalData('investment_add_' + id).payload.data.amount
+        && request.resource.data.purpose == approvalData('investment_add_' + id).payload.data.purpose
+        && request.resource.data.date == approvalData('investment_add_' + id).payload.data.date
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.amount is number && request.resource.data.amount > 0
+        && request.resource.data.keys().hasOnly(['memberId', 'memberName', 'amount', 'purpose', 'date', 'createdBy', 'createdAt']);
       allow update: if false;
-      allow delete: if isPartner() && approved('delete_investments_' + id);
+      allow delete: if isPartner() && approvedDelete('investments', id);
     }
 
     match /incomes/{id} {
       allow read: if isFinanceView();
-      allow create: if isPartner() && approved('income_add_' + id);
+      allow create: if isPartner() && approvedTarget('income_add_' + id, 'income.add', id)
+        && request.resource.data.createdBy == approvalData('income_add_' + id).payload.data.createdBy
+        && request.resource.data.source == approvalData('income_add_' + id).payload.data.source
+        && request.resource.data.amount == approvalData('income_add_' + id).payload.data.amount
+        && request.resource.data.note == approvalData('income_add_' + id).payload.data.note
+        && request.resource.data.date == approvalData('income_add_' + id).payload.data.date
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.amount is number && request.resource.data.amount > 0
+        && request.resource.data.keys().hasOnly(['source', 'amount', 'note', 'date', 'createdBy', 'createdAt']);
       allow update: if false;
-      allow delete: if isPartner() && approved('delete_incomes_' + id);
+      allow delete: if isPartner() && approvedDelete('incomes', id);
     }
 
     // Any staff can submit an expense as pending.
@@ -149,28 +440,262 @@ service cloud.firestore {
     match /expenses/{id} {
       allow read: if isStaff();
       // Everyone submits as pending. The only approved record a partner writes is the payroll entry.
-      allow create: if isStaff()
-        && request.resource.data.status == 'pending'
-        && request.resource.data.submittedBy == request.auth.uid
-        || (isPartner()
-        && request.resource.data.submittedBy == request.auth.uid
-        && request.resource.data.category == 'salary'
-        && request.resource.data.status == 'approved'
-        && request.resource.data.salaryId is string);
+      allow create: if (
+          isStaff()
+          && request.resource.data.status == 'pending'
+          && request.resource.data.submittedBy == request.auth.uid
+          && request.resource.data.amount is number
+          && request.resource.data.amount > 0
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 100
+          && request.resource.data.category in ['hardware', 'service', 'logistics', 'other']
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 200
+          && request.resource.data.keys().hasOnly([
+            'title', 'amount', 'category', 'note', 'status',
+            'submittedBy', 'submittedByName', 'createdAt'
+          ])
+          && request.resource.data.submittedByName is string
+          && request.resource.data.createdAt == request.time
+        ) || (
+          isPartner()
+          && request.resource.data.category == 'salary'
+          && request.resource.data.status == 'approved'
+          && request.resource.data.salaryId is string
+          && request.resource.data.submittedBy == request.auth.uid
+          && id == 'payroll_' + request.resource.data.salaryId
+          && approvedRecord('salary_pay_' + request.resource.data.salaryId, 'salary.pay', request.resource.data.salaryId)
+          && get(/databases/$(database)/documents/salaries/$(request.resource.data.salaryId)).data.status == 'paid'
+          && request.resource.data.amount == get(/databases/$(database)/documents/salaries/$(request.resource.data.salaryId)).data.net
+          && request.resource.data.approvedBy == request.auth.token.email
+          && request.resource.data.approvedAt == request.time
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.title == 'Payroll ' + approvalData('salary_pay_' + request.resource.data.salaryId).payload.month
+          && request.resource.data.note == 'Auto-created from payroll'
+          && request.resource.data.submittedByName == 'Payroll'
+          && request.resource.data.keys().hasOnly([
+            'title', 'amount', 'category', 'salaryId', 'status', 'note',
+            'submittedBy', 'submittedByName', 'approvedBy', 'createdAt', 'approvedAt'
+          ])
+        );
       // Reject: any partner. Approve: small expense submitted by someone else, or any expense the other partner approved.
       // Only the decision fields may change; amount, title and submitter are locked.
       allow update: if isPartner()
+        && resource.data.status == 'pending'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvedBy', 'approvedAt', 'rejectReason'])
         && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.approvedBy == request.auth.token.email
         && (
-          request.resource.data.status == 'rejected'
-          || (resource.data.amount <= 50000 && resource.data.submittedBy != request.auth.uid)
-          || approved('expense_approve_' + id)
+          (request.resource.data.status == 'rejected'
+            && !('approvedAt' in request.resource.data)
+            && request.resource.data.rejectReason is string
+            && request.resource.data.rejectReason.size() <= 200)
+          || (request.resource.data.status == 'approved'
+            && !('rejectReason' in request.resource.data)
+            && request.resource.data.approvedAt == request.time
+            && ((resource.data.amount <= 50000 && resource.data.submittedBy != request.auth.uid)
+              || approvedRecord('expense_approve_' + id, 'expense.approve', id)))
         );
       allow delete: if isPartner() && (
-        approved('delete_expenses_' + id)
-        || (resource.data.category == 'salary' && approved('delete_salaries_' + resource.data.salaryId))
+        approvedDelete('expenses', id)
+        || (resource.data.category == 'salary'
+          && id == 'payroll_' + resource.data.salaryId
+          && approvedDelete('salaries', resource.data.salaryId))
       );
+    }
+
+    // Staff may submit purchase requests; procurement/operations roles manage their lifecycle.
+    match /purchaseRequests/{id} {
+      allow read: if isProcurementManager()
+        || (signedIn() && resource.data.requestedBy == request.auth.uid);
+      allow create: if isStaff()
+        && request.resource.data.requestedBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.status == 'pending'
+        && request.resource.data.material is string
+        && request.resource.data.material.size() > 0
+        && request.resource.data.material.size() <= 120
+        && request.resource.data.quantity is number
+        && request.resource.data.quantity > 0
+        && request.resource.data.estimatedCost is number
+        && request.resource.data.estimatedCost >= 0
+        && request.resource.data.keys().hasOnly([
+          'material', 'partNumber', 'quantity', 'supplier', 'estimatedCost',
+          'reason', 'status', 'requestedBy', 'requesterName', 'createdAt'
+        ]);
+      allow update: if isProcurementManager()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'purchaseOrder', 'actualCost', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && (!('purchaseOrder' in request.resource.data)
+          || (request.resource.data.purchaseOrder is string && request.resource.data.purchaseOrder.size() <= 80))
+        && (!('actualCost' in request.resource.data)
+          || (request.resource.data.actualCost is number && request.resource.data.actualCost >= 0))
+        && (request.resource.data.status != 'ordered'
+          || (request.resource.data.purchaseOrder is string && request.resource.data.purchaseOrder.size() > 0))
+        && (request.resource.data.status != 'received'
+          || (request.resource.data.purchaseOrder is string && request.resource.data.purchaseOrder.size() > 0
+            && request.resource.data.actualCost is number && request.resource.data.actualCost >= 0))
+        && (
+          (resource.data.status == 'pending' && request.resource.data.status in ['approved', 'rejected'])
+          || (resource.data.status == 'approved' && request.resource.data.status == 'ordered'
+            && request.resource.data.purchaseOrder is string && request.resource.data.purchaseOrder.size() > 0)
+          || (resource.data.status == 'ordered' && request.resource.data.status == 'received'
+            && request.resource.data.actualCost is number && request.resource.data.actualCost >= 0)
+        );
+      allow delete: if false;
+    }
+
+    match /productionOrders/{id} {
+      allow read: if canViewProduction();
+      allow create: if isProductionManager()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.status == 'planned'
+        && request.resource.data.product is string
+        && request.resource.data.product.size() > 0
+        && request.resource.data.createdBy is string
+        && request.resource.data.quantity is number
+        && request.resource.data.quantity > 0
+        && request.resource.data.completedQty == 0
+        && request.resource.data.keys().hasOnly([
+          'product', 'quantity', 'workCell', 'dueDate', 'notes',
+          'status', 'completedQty', 'createdBy', 'createdAt'
+        ]);
+      allow update: if isProductionWorker()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'completedQty', 'updatedBy', 'updatedAt'
+        ])
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.completedQty is number
+        && request.resource.data.completedQty >= 0
+        && request.resource.data.completedQty <= resource.data.quantity
+        && (
+          (resource.data.status == 'planned' && request.resource.data.status == 'in_progress'
+            && request.resource.data.completedQty == resource.data.completedQty)
+          || (resource.data.status == 'in_progress' && request.resource.data.status == 'completed'
+            && request.resource.data.completedQty == resource.data.quantity)
+        );
+      allow delete: if false;
+    }
+
+    match /qualityInspections/{id} {
+      allow read: if canViewQuality();
+      allow create: if canInspectQuality()
+        && request.resource.data.inspectedBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.result in ['pass', 'fail']
+        && request.resource.data.product is string
+        && request.resource.data.product.size() > 0
+        && request.resource.data.quantityChecked is number
+        && request.resource.data.quantityChecked > 0
+        && request.resource.data.defectCount is number
+        && request.resource.data.defectCount >= 0
+        && request.resource.data.defectCount <= request.resource.data.quantityChecked
+        && ((request.resource.data.result == 'pass' && request.resource.data.defectCount == 0)
+          || (request.resource.data.result == 'fail' && request.resource.data.defectCount > 0))
+        && request.resource.data.keys().hasOnly([
+          'orderId', 'product', 'quantityChecked', 'defectCount',
+          'result', 'notes', 'inspectedBy', 'inspectorName', 'createdAt'
+        ]);
+      allow update, delete: if false;
+    }
+
+    match /salesOrders/{id} {
+      allow read: if canViewSales();
+      allow create: if isSales()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.status == 'new'
+        && request.resource.data.customer is string
+        && request.resource.data.customer.size() > 0
+        && request.resource.data.product is string
+        && request.resource.data.product.size() > 0
+        && request.resource.data.quantity is number
+        && request.resource.data.quantity > 0
+        && request.resource.data.keys().hasOnly([
+          'customer', 'product', 'quantity', 'expectedDate', 'notes',
+          'status', 'createdBy', 'createdAt'
+        ]);
+      allow update: if isSales()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'updatedBy'])
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && (
+          (resource.data.status == 'new' && request.resource.data.status == 'confirmed')
+          || (resource.data.status == 'confirmed' && request.resource.data.status == 'in_production')
+          || (resource.data.status == 'in_production' && request.resource.data.status == 'ready_to_ship')
+        );
+      allow delete: if false;
+    }
+
+    match /supportTickets/{id} {
+      allow read: if isSupport()
+        || (signedIn() && resource.data.submittedBy == request.auth.uid);
+      allow create: if isStaff()
+        && request.resource.data.submittedBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.status == 'open'
+        && request.resource.data.priority in ['normal', 'high', 'urgent']
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() > 0
+        && request.resource.data.description is string
+        && request.resource.data.description.size() > 0
+        && request.resource.data.description.size() <= 500
+        && request.resource.data.subject.size() <= 120
+        && request.resource.data.keys().hasOnly([
+          'customer', 'subject', 'description', 'priority', 'status',
+          'submittedBy', 'submittedByName', 'createdAt'
+        ]);
+      allow update: if isSupport()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'response', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && (!('response' in request.resource.data)
+          || (request.resource.data.response is string && request.resource.data.response.size() <= 200))
+        && (
+          (resource.data.status == 'open' && request.resource.data.status == 'in_progress')
+          || (resource.data.status == 'in_progress' && request.resource.data.status == 'resolved')
+          || (resource.data.status == 'resolved' && request.resource.data.status == 'closed')
+        );
+      allow delete: if false;
+    }
+
+    match /shipments/{id} {
+      allow read: if canViewLogistics();
+      allow create: if isLogisticsManager()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.status == 'preparing'
+        && request.resource.data.orderId == id
+        && exists(/databases/$(database)/documents/salesOrders/$(id))
+        && get(/databases/$(database)/documents/salesOrders/$(id)).data.status == 'ready_to_ship'
+        && request.resource.data.orderId is string
+        && request.resource.data.orderLabel is string
+        && request.resource.data.destination is string
+        && request.resource.data.destination.size() > 0
+        && request.resource.data.keys().hasOnly([
+          'orderId', 'orderLabel', 'destination', 'carrier', 'trackingNumber',
+          'status', 'dispatchDate', 'createdBy', 'createdAt'
+        ]);
+      allow update: if isLogisticsManager()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'carrier', 'trackingNumber', 'dispatchDate', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && (
+          (resource.data.status == 'preparing' && request.resource.data.status in ['in_transit', 'delayed'])
+          || (resource.data.status == 'in_transit' && request.resource.data.status in ['delivered', 'delayed'])
+          || (resource.data.status == 'delayed' && request.resource.data.status == 'in_transit')
+        );
+      allow delete: if false;
     }
 
     // ---------- Approvals ----------
@@ -187,22 +712,60 @@ service cloud.firestore {
 
     match /approvals/{id} {
       allow read: if isPartner() || resource.data.requestedBy == request.auth.uid;
-      allow create: if (isPartner() || (isPeople() && request.resource.data.type in ['employee.edit', 'account.create']))
+      allow create: if (isPartner() || (isPeople() && request.resource.data.type == 'employee.edit'))
+        && request.resource.data.type in [
+          'employee.add', 'employee.edit', 'account.create', 'role.change',
+          'salary.add', 'salary.pay', 'expense.approve', 'delete',
+          'member.add', 'investment.add', 'income.add', 'inventory.add', 'task.add'
+        ]
         && request.resource.data.requestedBy == request.auth.uid
+        && request.resource.data.requestedByRole == myRole()
         && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.label is string
+        && request.resource.data.label.size() > 0
+        && request.resource.data.label.size() <= 200
+        && request.resource.data.payload is map
+        && request.resource.data.keys().hasOnly([
+          'type', 'label', 'payload', 'status', 'requestedBy',
+          'requestedByName', 'requestedByRole', 'createdAt'
+        ])
         && (request.resource.data.type != 'account.create'
-            || request.resource.data.payload.role in ['management', 'admin', 'hr', 'accountant', 'engineer', 'tech_lead', 'technician', 'qa', 'sales', 'intern', 'employee']);
+          || isTeamRole(request.resource.data.payload.role))
+        && (request.resource.data.type != 'role.change'
+          || (isPartner()
+            && request.resource.data.payload.uid is string
+            && request.resource.data.payload.from is string
+            && request.resource.data.payload.to is string
+            && request.resource.data.payload.from != request.resource.data.payload.to))
+        && (request.resource.data.type != 'delete'
+          || (isPartner()
+            && request.resource.data.payload.col in [
+              'employees', 'salaries', 'expenses', 'members', 'investments',
+              'incomes', 'inventory', 'tasks'
+            ]
+            && request.resource.data.payload.id is string))
+        && (request.resource.data.type != 'employee.edit'
+          || (isPeople() && request.resource.data.payload.id is string
+            && request.resource.data.payload.data is map));
       allow update: if (
           // A: one partner decides. Rejects always; approval for partner requests, employee edits and team accounts.
           canDecide(resource.data.type)
           && resource.data.status == 'pending'
           && resource.data.requestedBy != request.auth.uid
+          && request.resource.data.type == resource.data.type
+          && request.resource.data.requestedBy == resource.data.requestedBy
+          && request.resource.data.payload == resource.data.payload
           && (
-            request.resource.data.status == 'rejected'
+            (request.resource.data.status == 'rejected'
+              && request.resource.data.rejectReason is string
+              && request.resource.data.rejectReason.size() > 0
+              && request.resource.data.rejectReason.size() <= 200)
             || (request.resource.data.status == 'approved'
                 && (resource.data.type in ['employee.edit', 'account.create'] || requesterIsPartner(resource.data.requestedBy)))
           )
           && request.resource.data.decidedBy == request.auth.uid
+          && request.resource.data.decidedAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedAt', 'rejectReason'])
         ) || (
           // Partners leave a note on a pending request. A note never decides the request.
@@ -218,12 +781,16 @@ service cloud.firestore {
           && resource.data.requestedBy == request.auth.uid
           && request.resource.data.requestedBy == request.auth.uid
           && request.resource.data.status == 'pending'
+          && request.resource.data.type == resource.data.type
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.payload is map
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'createdAt', 'requestedByName', 'requestedByRole', 'label', 'payload'])
         ) || (
           // Approved request: the decider moves it to done (or back to pending if the action failed)
           resource.data.status == 'approved'
           && resource.data.decidedBy == request.auth.uid
           && request.resource.data.status in ['pending', 'done']
+          && request.resource.data.decidedAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
         );
       allow delete: if false;
@@ -231,27 +798,101 @@ service cloud.firestore {
 
     match /tasks/{id} {
       allow read: if isStaff();
-      // Partners add or delete only with the other partner's approval; admin works directly
-      allow create: if (isStock() && !isPartner()) || (isPartner() && approved('task_add_' + id));
-      allow delete: if (isStock() && !isPartner()) || (isPartner() && approved('delete_tasks_' + id));
-      // Everyone on staff can move a task's status; everything else needs stock rights
-      allow update: if isStock() || (
-        isStaff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'updatedBy'])
-      );
+      allow create: if (
+          (isStock() && !isPartner()
+            && request.resource.data.createdBy == request.auth.token.email)
+          || (isPartner()
+            && approvedTarget('task_add_' + id, 'task.add', id)
+            && request.resource.data.createdBy == approvalData('task_add_' + id).payload.data.createdBy
+            && request.resource.data.title == approvalData('task_add_' + id).payload.data.title
+            && request.resource.data.assignee == approvalData('task_add_' + id).payload.data.assignee
+            && request.resource.data.deadline == approvalData('task_add_' + id).payload.data.deadline
+            && request.resource.data.priority == approvalData('task_add_' + id).payload.data.priority)
+        )
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.status == 'todo'
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.assignee is string
+        && request.resource.data.assignee.size() > 0
+        && request.resource.data.assignee.size() <= 80
+        && request.resource.data.priority in ['low', 'medium', 'high']
+        && request.resource.data.keys().hasOnly([
+          'title', 'assignee', 'deadline', 'priority', 'status', 'createdBy', 'createdAt'
+        ]);
+      allow update: if isStaff()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'updatedBy'])
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.token.email
+        && ((resource.data.status == 'todo' && request.resource.data.status == 'progress')
+          || (resource.data.status == 'progress' && request.resource.data.status == 'done')
+          || (resource.data.status == 'done' && request.resource.data.status == 'todo'));
+      allow delete: if (isStock() && !isPartner())
+        || (isPartner() && approvedDelete('tasks', id));
     }
 
     match /inventory/{id} {
       allow read: if isStaff();
-      // Partners add or delete only with the other partner's approval; admin works directly
-      allow create: if (isStock() && !isPartner()) || (isPartner() && approved('inventory_add_' + id));
-      allow update: if isStock();
-      allow delete: if (isStock() && !isPartner()) || (isPartner() && approved('delete_inventory_' + id));
+      allow create: if (
+          (isStock() && !isPartner()
+            && request.resource.data.createdBy == request.auth.uid)
+          || (isPartner()
+            && approvedTarget('inventory_add_' + id, 'inventory.add', id)
+            && request.resource.data.createdBy == approvalData('inventory_add_' + id).payload.data.createdBy
+            && request.resource.data.name == approvalData('inventory_add_' + id).payload.data.name
+            && request.resource.data.category == approvalData('inventory_add_' + id).payload.data.category
+            && request.resource.data.stock == approvalData('inventory_add_' + id).payload.data.stock
+            && request.resource.data.minAlert == approvalData('inventory_add_' + id).payload.data.minAlert
+            && request.resource.data.updatedBy == approvalData('inventory_add_' + id).payload.data.updatedBy)
+        )
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy is string
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.category in ['mcu', 'sensor', 'power', 'enclosure']
+        && request.resource.data.stock is number
+        && request.resource.data.stock >= 0
+        && request.resource.data.stock % 1 == 0
+        && request.resource.data.minAlert is number
+        && request.resource.data.minAlert >= 1
+        && request.resource.data.minAlert % 1 == 0
+        && request.resource.data.keys().hasOnly([
+          'name', 'category', 'stock', 'minAlert', 'updatedBy',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]);
+      allow update: if isStock()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'updatedBy', 'updatedAt'])
+        && request.resource.data.stock is number
+        && request.resource.data.stock >= 0
+        && request.resource.data.stock % 1 == 0
+        && request.resource.data.updatedBy == request.auth.token.email
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if (isStock() && !isPartner())
+        || (isPartner() && approvedDelete('inventory', id));
     }
 
     // Audit log: both partners read; staff add entries about themselves; nobody edits or deletes
     match /auditLogs/{id} {
       allow read: if isPartner();
-      allow create: if isStaff() && request.resource.data.uid == request.auth.uid;
+      allow create: if isStaff()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.by == request.auth.token.email
+        && request.resource.data.at == request.time
+        && request.resource.data.action is string
+        && request.resource.data.action.size() > 0
+        && request.resource.data.action.size() <= 80
+        && request.resource.data.actionLabel is string
+        && request.resource.data.subject is string
+        && request.resource.data.targetType is string
+        && request.resource.data.targetId is string
+        && request.resource.data.detail is string
+        && request.resource.data.keys().hasOnly([
+          'action', 'actionLabel', 'subject', 'targetType', 'targetId',
+          'detail', 'by', 'byName', 'uid', 'at'
+        ]);
       allow update, delete: if false;
     }
 
@@ -261,49 +902,210 @@ service cloud.firestore {
       return ts.year() * 10000 + ts.month() * 100 + ts.day();
     }
 
+    function ymd(t) {
+      return string(t.year()) + '-' + (t.month() < 10 ? '0' : '') + string(t.month())
+        + '-' + (t.day() < 10 ? '0' : '') + string(t.day());
+    }
+
     // Each record is one person on one day: doc id = "<uid>_<YYYYMMDD>"
     // Staff check in for TODAY only, and cannot change a record that a manager set
-    // Viewers (CEO, co-founder, management, admin) read everything; employees read their own
+    // Viewers (owners, managers and production leads) read the team calendar; staff read their own.
     match /attendance/{id} {
       allow read: if isViewer() || (signedIn() && resource.data.uid == request.auth.uid);
       allow create, update: if (
-          signedIn()
-          && request.resource.data.uid == request.auth.uid
-          && id.split('_')[0] == request.auth.uid
-          && request.resource.data.status == 'present'
-          && request.resource.data.dayKey == dayKeyOf(request.time + duration.value(6, 'h'))
-          && request.resource.data.markedAt == request.time
-          && (resource == null || !('markedBy' in resource.data))
-        ) || roleIs(['ceo', 'co_founder', 'admin']);
-      allow delete: if roleIs(['ceo', 'co_founder', 'admin']);
+          (signedIn()
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.dayKey is number
+            && id == request.auth.uid + '_' + string(request.resource.data.dayKey)
+            && request.resource.data.status == 'present'
+            && request.resource.data.dayKey == dayKeyOf(request.time + duration.value(6, 'h'))
+            && request.resource.data.date == ymd(request.time + duration.value(6, 'h'))
+            && request.resource.data.markedAt == request.time
+            && request.resource.data.name is string
+            && request.resource.data.role is string
+            && !('markedBy' in request.resource.data)
+            && request.resource.data.keys().hasOnly([
+              'uid', 'name', 'role', 'dayKey', 'date', 'month', 'status', 'markedAt'
+            ])
+            && (resource == null || !('markedBy' in resource.data)))
+          || (roleIs(['ceo', 'co_founder', 'admin', 'operations_manager', 'production_supervisor'])
+            && request.resource.data.uid is string
+            && id == request.resource.data.uid + '_' + string(request.resource.data.dayKey)
+            && request.resource.data.dayKey is number
+            && request.resource.data.date is string
+            && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && request.resource.data.date <= ymd(request.time + duration.value(6, 'h'))
+            && request.resource.data.month is string
+            && request.resource.data.month.matches('^[0-9]{4}-[0-9]{2}$')
+            && request.resource.data.status in ['present', 'leave', 'absent']
+            && request.resource.data.markedAt == request.time
+            && request.resource.data.markedBy == request.auth.uid
+            && request.resource.data.name is string
+            && request.resource.data.role is string
+            && request.resource.data.keys().hasOnly([
+              'uid', 'name', 'role', 'dayKey', 'date', 'month',
+              'status', 'markedAt', 'markedBy'
+            ])));
+      allow delete: if false;
     }
 
     // ---------- Daily work log ----------
     // Staff add their own entries (last 7 days only); viewers read all; owners delete their own.
     // Managers approve entries (only the approval fields may change).
-    function ymd(t) {
-      return string(t.year()) + '-' + (t.month() < 10 ? '0' : '') + string(t.month())
-        + '-' + (t.day() < 10 ? '0' : '') + string(t.day());
-    }
     match /workLogs/{id} {
       allow read: if isViewer() || (signedIn() && resource.data.uid == request.auth.uid);
       allow create: if isStaff()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.createdAt == request.time
         && !('approvedBy' in request.resource.data)
+        && request.resource.data.name is string
+        && request.resource.data.role is string
         && request.resource.data.task is string
         && request.resource.data.task.size() > 0 && request.resource.data.task.size() <= 200
         && request.resource.data.hours is number
         && request.resource.data.hours > 0 && request.resource.data.hours <= 24
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 500
         && request.resource.data.date is string
         && request.resource.data.month is string
+        && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.month.matches('^[0-9]{4}-[0-9]{2}$')
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'role', 'date', 'month', 'task', 'hours', 'note', 'createdAt'
+        ])
         && request.resource.data.date <= ymd(request.time + duration.value(6, 'h'))
         && request.resource.data.date >= ymd(request.time + duration.value(6, 'h') - duration.value(7, 'd'));
-      allow update: if roleIs(['ceo', 'co_founder', 'admin'])
+      allow update: if roleIs(['ceo', 'co_founder', 'admin', 'operations_manager', 'production_supervisor'])
         && resource.data.uid != request.auth.uid
+        && !('approvedBy' in resource.data)
         && request.resource.data.approvedBy == request.auth.uid
+        && request.resource.data.approvedAt == request.time
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvedBy', 'approvedAt']);
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Messaging directory exposes only an account name and role, never login or contact details.
+    match /chatProfiles/{uid} {
+      allow read: if isStaff();
+      allow create, update: if isStaff()
+        && (request.auth.uid == uid || isViewer())
+        && chatProfileMatchesUser(uid);
+      allow delete: if isViewer() && !isActiveChatUser(uid);
+    }
+
+    // Direct chats are limited to exactly two active team accounts.
+    match /chats/{chatId} {
+      allow read: if isStaff()
+        && request.auth.uid in resource.data.members;
+      allow create: if isStaff()
+        && validChatMembers(request.resource.data.members)
+        && request.resource.data.keys().hasOnly([
+          'members', 'createdAt', 'updatedAt', 'lastMessage', 'lastMessageId',
+          'lastSenderId', 'readAtByUid', 'hiddenAtByUid'
+        ])
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.lastMessage == ''
+        && request.resource.data.lastMessageId == ''
+        && request.resource.data.lastSenderId == ''
+        && request.resource.data.hiddenAtByUid is map
+        && request.resource.data.hiddenAtByUid.size() == 0
+        && request.resource.data.readAtByUid is map
+        && request.resource.data.readAtByUid.keys().hasOnly([request.auth.uid])
+        && request.resource.data.readAtByUid[request.auth.uid] == request.time;
+      allow update: if isStaff()
+        && resource.data.members is list
+        && request.auth.uid in resource.data.members
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'lastMessage', 'lastMessageId', 'lastSenderId', 'updatedAt',
+          'readAtByUid', 'hiddenAtByUid'
+        ])
+        && (
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAtByUid'])
+            && validOwnReadAtUpdate()
+          )
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hiddenAtByUid'])
+            && validOwnHiddenAtUpdate()
+          )
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hiddenAtByUid', 'readAtByUid'])
+            && validOwnHiddenAtUpdate()
+            && validOwnReadAtUpdate()
+          )
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'lastMessage', 'lastMessageId', 'lastSenderId', 'updatedAt', 'readAtByUid'
+            ])
+            && validOwnReadAtUpdate()
+            &&
+            request.resource.data.lastMessage is string
+            && request.resource.data.lastMessage.size() > 0
+            && request.resource.data.lastMessage.size() <= 2000
+            && request.resource.data.lastMessageId is string
+            && request.resource.data.lastSenderId == request.auth.uid
+            && request.resource.data.updatedAt == request.time
+            && latestChatMessageMatches(chatId)
+          )
+        );
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isChatParticipant(chatId);
+        allow create: if isChatParticipant(chatId)
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name
+          && request.resource.data.createdAt == request.time
+          && (
+            (
+              request.resource.data.keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt'])
+              && request.resource.data.text is string
+              && request.resource.data.text.size() > 0
+              && request.resource.data.text.size() <= 2000
+            )
+            || (
+              request.resource.data.keys().hasOnly([
+                'senderId', 'senderName', 'voiceNoteId', 'duration', 'createdAt'
+              ])
+              && request.resource.data.voiceNoteId is string
+              && request.resource.data.duration is number
+              && request.resource.data.duration > 0
+              && request.resource.data.duration <= 60
+              && voiceNoteMatches(
+                chatId,
+                request.resource.data.voiceNoteId,
+                messageId,
+                request.auth.uid,
+                request.resource.data.duration
+              )
+            )
+          );
+        allow update, delete: if false;
+      }
+
+      match /voiceNotes/{voiceNoteId} {
+        allow read: if isChatParticipant(chatId);
+        allow create: if isChatParticipant(chatId)
+          && request.resource.data.keys().hasOnly([
+            'messageId', 'senderId', 'contentType', 'audioData', 'duration', 'createdAt'
+          ])
+          && request.resource.data.messageId is string
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.contentType is string
+          && request.resource.data.contentType.matches('^audio/(webm|ogg|mp4|wav)(;.*)?$')
+          && request.resource.data.audioData is string
+          && request.resource.data.audioData.size() > 0
+          && request.resource.data.audioData.size() <= 800000
+          && request.resource.data.duration is number
+          && request.resource.data.duration > 0
+          && request.resource.data.duration <= 60
+          && request.resource.data.createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/chats/$(chatId)/messages/$(request.resource.data.messageId))
+          && getAfter(/databases/$(database)/documents/chats/$(chatId)/messages/$(request.resource.data.messageId)).data.senderId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/chats/$(chatId)/messages/$(request.resource.data.messageId)).data.voiceNoteId == voiceNoteId;
+        allow update, delete: if false;
+      }
     }
 
     // Everything else is blocked

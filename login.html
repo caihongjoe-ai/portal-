@@ -96,13 +96,37 @@ form{ width: 100%; }
             font-weight: 400;
         }
 
-    .input-box i{
+    .input-box > i{
         position: absolute;
         right: 20px;
         top: 50%;
         transform: translateY(-50%);
         font-size: 20px;
     }
+
+.password-toggle{
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    transform: translateY(-50%);
+    color: #555;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.password-toggle i{
+    font-size: 20px;
+    line-height: 1;
+}
+
+.password-toggle:hover{ color: #3156b5; }
+.password-toggle:focus-visible{ outline: 2px solid #7494ec; outline-offset: 2px; }
 
 .forgot-link{ margin: -15px 0 15px; }
     .forgot-link a{
@@ -266,7 +290,9 @@ form{ width: 100%; }
 .form-box.register form{ width: 100%; }
 .form-box.register .input-box{ margin: 12px 0; }
 .form-box.register .input-box input{ padding: 11px 44px 11px 16px; font-size: 14.5px; }
-.form-box.register .input-box i{ right: 16px; font-size: 18px; }
+.form-box.register .input-box > i{ right: 16px; font-size: 18px; }
+.form-box.register .password-toggle{ right: 10px; }
+.form-box.register .password-toggle i{ font-size: 18px; }
 .form-box.register .input-box select{ width: 100%; padding: 11px 16px; background: #eee; border-radius: 8px; border: none; outline: none; font-size: 14.5px; color: #333; }
 .form-box.register .btn{ height: 44px; }
     </style>
@@ -283,7 +309,9 @@ form{ width: 100%; }
                 </div>
                 <div class="input-box" style="margin-top:20px">
                     <input type="password" id="loginPassword" placeholder="Password" autocomplete="current-password" required>
-                    <i class='bx bxs-lock-alt'></i>
+                    <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false" aria-controls="loginPassword">
+                        <i class="bx bx-show" aria-hidden="true"></i>
+                    </button>
                 </div>
                 <div class="forgot-link">
                     <a href="#" id="forgotLink">Forgot Password?</a>
@@ -307,24 +335,38 @@ form{ width: 100%; }
                 </div>
                 <div class="input-box">
                     <input type="password" id="regPass" placeholder="Password (min 6 characters)" autocomplete="new-password" required>
-                    <i class='bx bxs-lock-alt'></i>
+                    <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false" aria-controls="regPass">
+                        <i class="bx bx-show" aria-hidden="true"></i>
+                    </button>
                 </div>
                 <div class="input-box">
                     <input type="password" id="regPass2" placeholder="Confirm Password" autocomplete="new-password" required>
-                    <i class='bx bxs-lock-alt'></i>
+                    <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false" aria-controls="regPass2">
+                        <i class="bx bx-show" aria-hidden="true"></i>
+                    </button>
                 </div>
                 <div class="input-box">
                     <select id="regRole" required>
                         <option value="" disabled selected>Select role</option>
                         <option value="management">Management</option>
+                        <option value="operations_manager">Operations Manager</option>
                         <option value="admin">Admin</option>
                         <option value="hr">HR</option>
                         <option value="accountant">Accountant / Finance</option>
                         <option value="engineer">Engineer</option>
+                        <option value="hardware_engineer">Hardware Engineer</option>
+                        <option value="firmware_engineer">Firmware / Embedded Engineer</option>
                         <option value="tech_lead">Technical Lead</option>
                         <option value="technician">Technician</option>
                         <option value="qa">QA / Tester</option>
+                        <option value="quality_inspector">Quality Inspector</option>
+                        <option value="production_supervisor">Production Supervisor</option>
+                        <option value="procurement_officer">Procurement Officer</option>
+                        <option value="warehouse_officer">Warehouse / Inventory Officer</option>
+                        <option value="project_manager">Project Manager</option>
                         <option value="sales">Sales / Marketing</option>
+                        <option value="customer_support">Customer Support</option>
+                        <option value="logistics_coordinator">Logistics Coordinator</option>
                         <option value="intern">Intern</option>
                         <option value="employee">Employee</option>
                     </select>
@@ -374,10 +416,23 @@ registerBtn.addEventListener('click', () => {
 loginBtn.addEventListener('click', () => {
     container.classList.remove('active');
 })
+
+document.querySelectorAll('.password-toggle').forEach((button) => {
+    button.addEventListener('click', () => {
+        const input = document.getElementById(button.getAttribute('aria-controls'));
+        const icon = button.querySelector('i');
+        const visible = input.type === 'password';
+        input.type = visible ? 'text' : 'password';
+        button.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+        button.setAttribute('aria-pressed', String(visible));
+        icon.classList.toggle('bx-show', !visible);
+        icon.classList.toggle('bx-hide', visible);
+    });
+});
     </script>
 
     <script type="module">import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, onAuthStateChanged, signOut, deleteUser } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+    import { initializeAuth, browserSessionPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, onAuthStateChanged, signOut, deleteUser } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 // Firebase Console -> Project settings -> Your apps -> Web app -> Config.
@@ -397,7 +452,9 @@ const firebaseConfig = {
 
 
 // Roles that may enter the dashboard. "pending" and "disabled" are blocked.
-const APP_ROLES = ["ceo", "co_founder", "management", "admin", "hr", "accountant", "engineer", "tech_lead", "technician", "qa", "sales", "intern", "employee"];
+const APP_ROLES = ["ceo", "co_founder", "management", "operations_manager", "admin", "hr", "accountant", "engineer", "hardware_engineer", "firmware_engineer", "tech_lead", "technician", "qa", "quality_inspector", "production_supervisor", "procurement_officer", "warehouse_officer", "project_manager", "sales", "customer_support", "logistics_coordinator", "intern", "employee"];
+// Roles a new sign-up may ask for (CEO and co-founder are never requested here)
+const SIGNUP_ROLES = ["management", "operations_manager", "admin", "hr", "accountant", "engineer", "hardware_engineer", "firmware_engineer", "tech_lead", "technician", "qa", "quality_inspector", "production_supervisor", "procurement_officer", "warehouse_officer", "project_manager", "sales", "customer_support", "logistics_coordinator", "intern", "employee"];
 
 // Team members log in with a plain ID; Firebase Auth still needs an email, so the ID is mapped to this domain.
 const LOGIN_DOMAIN = "portal.local";
@@ -434,7 +491,7 @@ const denialMessage = (role) =>
 let auth, db;
 try {
     const app = initializeApp(firebaseConfig);
-    auth = getAuth(app);
+    auth = initializeAuth(app, { persistence: browserSessionPersistence });
     db = getFirestore(app);
 } catch (err) {
     setMsg("loginMsg", "Firebase is not configured: " + err.message);
@@ -502,7 +559,7 @@ if (auth) {
             if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error("Please enter a valid email.");
             if (pass.length < 6) throw new Error("Password must be at least 6 characters.");
             if (pass !== pass2) throw new Error("Passwords do not match.");
-            if (!["management", "admin", "hr", "employee"].includes(role)) throw new Error("Please select a role.");
+            if (!SIGNUP_ROLES.includes(role)) throw new Error("Please select a role.");
 
             const cred = await createUserWithEmailAndPassword(auth, email, pass);
             try {
